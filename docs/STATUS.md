@@ -298,6 +298,24 @@ Jujur, karena ini mudah disalahpahami sebagai "sudah beres":
   kepulangannya gagal (`LOBBY_PLACE_ID` belum diisi, misalnya saat menguji
   arena sendirian di Studio) dia dibiarkan main, bukan dikurung.
 
+  **Kedua place harus berada di SATU experience (universe) yang sama.**
+  Terbukti mahal pada 2026-11-30: arena dan lobby dipublish lewat "Create new
+  game" dua kali, jadi dua experience terpisah. Di Creator Dashboard keduanya
+  terlihat sama rapi, tapi `TeleportService:ReserveServer` cuma boleh memesan
+  server untuk place di universe-nya sendiri — jadi tombol Buat room gagal di
+  langkah paling pertama, sebelum room sempat dibuat.
+
+  Arah perbaikannya cuma SATU, dan itu bukan selera: start place sebuah
+  experience **tidak bisa diganti** setelah dibuat. Jadi yang dipertahankan
+  harus experience milik LOBBY (karena start place-nya sudah lobby), dan arena
+  yang pindah ke dalamnya sebagai place kedua lewat Places → Create Place.
+  Arena mendapat place ID baru; experience arena yang lama ditinggalkan.
+
+  Sejak commit `1bbd8d2`, server lobby menguji reservasi ini **saat boot** dan
+  mencetak `[RoomService] reservasi arena OK` atau warn yang menyebut kedua
+  sebab yang mungkin. Jadi salah konfigurasi yang sama tidak perlu ditemukan
+  lagi lewat tombol yang gagal di depan teman yang sudah menunggu.
+
   **Place LOBBY harus jadi start place universe-nya.** Itu yang membuat orang
   tidak pernah mendarat di arena duluan. Kalau terbalik, semua orang akan
   dipulangkan terus-menerus dan tidak ada yang bisa masuk game.
