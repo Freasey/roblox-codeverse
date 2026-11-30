@@ -85,9 +85,11 @@ ROBLOX_API_KEY belum diisi.
 Buat sekali saja:
   1. Buka https://create.roblox.com/dashboard/credentials
   2. CREATE API KEY. Namanya bebas, misal "publish dari laptop".
-  3. ADD API SYSTEM -> pilih "Place Management".
+  3. ADD API SYSTEM -> pilih "universe-places".
+     (Dulu namanya "Place Management". BUKAN "universe-place-instances",
+     yang mengurus server yang sedang berjalan, dan bukan "marketplace".)
   4. Di kolom Experience, tambahkan experience Malware Invasion.
-  5. Permission: centang "Write".
+  5. Permission: centang "write". "read" tidak dibutuhkan untuk publish.
   6. Security -> Accepted IP Addresses: isi 0.0.0.0/0 (atau IP-mu sendiri).
   7. Expiration: pilih sesukamu. SAVE & GENERATE KEY, lalu salin kuncinya.
 
