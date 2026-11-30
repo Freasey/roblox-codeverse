@@ -94,19 +94,26 @@ local ENTRIES: { [string]: Entry } = {
 	set_display = { assetId = "rbxassetid://81424728460299", fallback = "Tampilan", glyph = "" },
 }
 
--- Bentuk mana yang dipakai per kunci selama uji coba. Lihat catatan di
--- `Icons.content`. Kosongkan tabel ini untuk kembali ke perilaku biasa.
-local PROBE: { [string]: "id" | "thumb" } = {
-	menu_join = "id",
-	menu_create = "id",
-	menu_loadout = "thumb",
-	menu_settings = "thumb",
-}
-
--- Yang dipakai kunci yang tidak disebut di `PROBE`.
-local PROBE_DEFAULT: "id" | "thumb" = "thumb"
-
 -- Rujukan gambar untuk satu kunci, atau nil kalau belum ada yang bisa dipakai.
+--
+-- SELALU bentuk thumbnail, TIDAK PERNAH `rbxassetid://` apa adanya -- walaupun
+-- itu yang tertulis di `assetId` tiap entri dan itu yang disarankan dokumentasi
+-- resmi Open Cloud.
+--
+-- Ini bukan dugaan. Pada 30 November 2026 dua bentuk itu diterbitkan
+-- berdampingan dalam satu build: kartu Join dan Create memakai `rbxassetid://`,
+-- kartu Loadout dan Settings memakai `rbxthumb://`. Hasilnya dua kartu kanan
+-- bergambar dan dua kartu kiri kosong melompong.
+--
+-- Sebabnya: unggahan Open Cloud menghasilkan aset ber-TIPE DECAL, sementara
+-- `ImageLabel.Image` menunggu ID Image -- ID gambar di DALAM decal itu, yang
+-- angkanya berbeda dan tidak pernah dikembalikan oleh API unggahan. Keduanya
+-- sama-sama angka 15 digit, dan yang salah tidak memicu error apa pun: tidak
+-- ada warn di Output, tidak ada properti yang berubah, cuma kotak kosong
+-- selamanya. Itulah kenapa ini butuh tiga putaran untuk ketahuan.
+--
+-- `assetId` tetap disimpan apa adanya karena dari situlah angkanya diambil, dan
+-- karena dialah yang dipakai kalau suatu hari ID Image-nya bisa dibaca.
 function Icons.content(key: string): string?
 	local entry = ENTRIES[key]
 	if entry == nil then
@@ -115,64 +122,12 @@ function Icons.content(key: string): string?
 	if MODE == "name" then
 		return string.format("rbxgameasset://%s/%s", ASSET_FOLDER, key)
 	end
-	if entry.assetId == "" then
-		return nil
-	end
-
-	-- Bentuk THUMBNAIL yang dicoba lebih dulu, bukan `rbxassetid://` --
-	-- walaupun itu yang ditulis di entri dan itu yang disarankan dokumentasi.
-	--
-	-- Sebabnya: unggahan Open Cloud menghasilkan aset ber-tipe Decal, dan
-	-- `ImageLabel` menunggu ID Image. Dua-duanya angka 15 digit yang terlihat
-	-- sama persis, dan yang salah tidak menghasilkan error apa pun -- cuma
-	-- kotak kosong, selamanya. Jalur thumbnail tidak peduli tipe asetnya; dia
-	-- merender aset apa pun yang punya gambar.
-	--
-	-- `rbxassetid://` tetap dicoba sesudahnya oleh `Icons.slot`, jadi kalau
-	-- suatu hari Roblox melayani ID Decal secara langsung, tidak ada yang
-	-- perlu diubah di sini.
-	-- UJI COBA SEMENTARA (30 November 2026)
-	--
-	-- Dua bentuk rujukan diuji SEKALIGUS dalam satu publish, masing-masing di
-	-- dua kartu menu yang bersebelahan. Menguji satu bentuk per publish berarti
-	-- satu jawaban per keluar-masuk game; menguji dua sekaligus berarti satu
-	-- tangkapan layar menjawab keduanya. Kalau dua kartu kiri terisi dan dua
-	-- kartu kanan kosong, yang benar `rbxassetid://`, dan sebaliknya.
-	--
-	-- Begitu jawabannya diketahui, tabel ini dan `PROBE_DEFAULT` dihapus.
-	local probe = PROBE[key]
-	if probe == "id" then
-		return entry.assetId
-	end
-	if probe == "thumb" then
-		local forced = Icons.thumbContent(key)
-		if forced ~= nil then
-			return forced
-		end
-		return entry.assetId
-	end
-
-	if PROBE_DEFAULT == "thumb" then
-		local thumb = Icons.thumbContent(key)
-		if thumb ~= nil then
-			return thumb
-		end
-	end
-	return entry.assetId
+	return Icons.thumbContent(key)
 end
 
--- Bentuk KEDUA dari gambar yang sama: thumbnail aset.
---
--- Unggahan lewat Open Cloud menghasilkan aset ber-tipe Decal, dan ada
--- perselisihan lama soal apakah ID Decal bisa dipakai langsung di
--- `ImageLabel.Image`. Dokumentasi Roblox menyuruh memakai `rbxassetid://` apa
--- adanya; sebagian developer melaporkan yang keluar cuma kotak kosong karena
--- ImageLabel menunggu ID Image, bukan ID Decal.
---
--- Daripada memilih salah satu dan berharap, slot mencoba keduanya: `rbxassetid`
--- dulu, lalu `rbxthumb` kalau yang pertama tidak kunjung termuat. `rbxthumb`
--- bekerja untuk aset APA PUN tanpa perlu tahu ID gambar di baliknya -- yang
--- dirender memang gambar itu sendiri, cuma lewat jalur thumbnail.
+-- Bentuk thumbnail dari sebuah aset: jalur yang MERENDER aset apa pun yang
+-- punya gambar, tanpa peduli tipenya Decal atau Image. Itulah yang membuatnya
+-- bekerja di sini sementara `rbxassetid://` tidak.
 --
 -- Ukurannya tidak bebas: Roblox cuma melayani beberapa ukuran thumbnail, dan
 -- 420x420 yang terbesar untuk aset. Dipakai untuk semua slot, lalu dikecilkan
@@ -251,17 +206,19 @@ function Icons.slot(parent: Instance, key: string, size: number): Frame
 	image.Image = content
 	image.Parent = root
 
-	-- UJI COBA SEMENTARA (30 November 2026): gambar ditampilkan APA ADANYA.
+	-- Teks cadangan langsung disembunyikan, TANPA menunggu `ImageLabel.IsLoaded`
+	-- lebih dulu.
 	--
-	-- Sebelum ini gambar baru terlihat setelah `ImageLabel.IsLoaded` menjadi
-	-- true, dan teks cadangan menutupinya sampai saat itu. Itu membuat dua
-	-- kegagalan yang sangat berbeda terlihat persis sama di layar: gambar yang
-	-- ID-nya salah, dan gambar yang baik-baik saja tapi `IsLoaded`-nya tidak
-	-- pernah dilaporkan (`rbxthumb` termasuk yang diragukan di sini).
+	-- Dulu gambar dibuat transparan dan baru ditampilkan setelah `IsLoaded`
+	-- menjadi true. Itu terdengar hati-hati, tapi akibatnya dua kegagalan yang
+	-- sama sekali berbeda -- gambar yang ID-nya salah, dan gambar yang baik-baik
+	-- saja tapi status muatnya tidak pernah dilaporkan -- terlihat persis sama
+	-- di layar: teks cadangan, selamanya. Gerbang itu bukan melindungi apa pun,
+	-- dia menyembunyikan jawabannya.
 	--
-	-- Jadi untuk satu putaran, tidak ada gerbang dan tidak ada cadangan: slot
-	-- yang kosong berarti gambarnya memang tidak dirender, titik. Sesudah
-	-- jawabannya didapat, gerbang `IsLoaded` dikembalikan.
+	-- Jadi slot sekarang menggambar apa yang ada. Teks cadangan tetap ada untuk
+	-- satu hal yang memang masih mungkin dan memang perlu terlihat: entri yang
+	-- `assetId`-nya masih kosong, yang sudah keluar lewat `return` di atas.
 	text.Visible = false
 
 	return root
