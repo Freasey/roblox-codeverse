@@ -65,9 +65,24 @@ local RoomService = {}
 -- Bentuk yang BENAR-BENAR disimpan: room apa adanya plus kode akses server
 -- yang sudah dipesan. `accessCode` sengaja tidak ada di `RoomRules.Room`,
 -- karena modul murni itu tidak boleh tahu apa pun soal teleport.
-type StoredRoom = RoomRules.Room & { accessCode: string? }
+type StoredRoom = RoomRules.Room & { accessCode: string?, createdAt: number }
 
-local map = MemoryStoreService:GetHashMap(Config.ROOM_STORE_NAME)
+-- SortedMap, bukan HashMap, dan itu syarat bukan selera: HashMap tidak bisa
+-- DIDAFTAR. Dia cuma menjawab "apa isi kunci ini", yang cukup selama room
+-- dicari lewat kode yang diketik pemain -- dan tidak cukup sama sekali begitu
+-- room harus muncul sebagai daftar yang bisa dipilih.
+--
+-- SortedMap punya `GetRangeAsync`, yang mengembalikan sekumpulan entri
+-- sekaligus. Itu satu-satunya cara membaca room milik SERVER LAIN tanpa lebih
+-- dulu tahu kuncinya.
+local map = MemoryStoreService:GetSortedMap(Config.ROOM_STORE_NAME)
+
+-- Berapa banyak room yang dibaca sekali ambil untuk ditampilkan.
+--
+-- 60, bukan semuanya: daftar yang lebih panjang dari ini tidak akan dibaca
+-- siapa pun sampai bawah, sementara tiap entri tambahan adalah muatan yang
+-- dikirim ke tiap client yang membuka daftar.
+local LIST_LIMIT = 60
 
 -- Room yang sedang ditempati pemain di server INI. Kunci UserId, isi kode.
 local membership: { [number]: string } = {}
@@ -82,6 +97,10 @@ local poller: thread? = nil
 local limiter = RateLimit.newRegistry({
 	CreateRoom = 2,
 	JoinRoom = 2,
+	-- Lebih ketat dari yang lain: tiap panggilan jadi satu `GetRangeAsync` ke
+	-- MemoryStore, dan tombol Refresh adalah tombol yang paling mudah ditekan
+	-- berkali-kali tanpa sadar.
+	ListRooms = 1,
 	LeaveRoom = 2,
 	SetRoomReady = 2,
 	SetRoomLoadout = 2,
@@ -129,8 +148,20 @@ end
 -- remote, tidak boleh print, tidak boleh mengubah variabel di luar dirinya.
 local function updateRoom(code: string, transform: (StoredRoom?) -> StoredRoom?): StoredRoom?
 	local ok, value = pcall(function()
-		return map:UpdateAsync(code, function(old: any)
-			return transform(if type(old) == "table" then old :: StoredRoom else nil)
+		-- Transform SortedMap menerima DUA nilai (isi dan kunci urut) dan
+		-- mengembalikan dua juga. Kunci urutnya `createdAt`, dikembalikan apa
+		-- adanya supaya urutan daftar tidak berubah tiap kali ada orang
+		-- menekan Siap -- daftar yang barisnya melompat-lompat sendiri jauh
+		-- lebih sulit dipakai daripada daftar yang diam.
+		-- Tipe baliknya dianotasi eksplisit. Tanpa itu Luau menyimpulkannya dari
+		-- cabang `return nil` yang pertama, lalu menolak cabang kedua yang
+		-- mengembalikan room.
+		return map:UpdateAsync(code, function(old: any, oldSortKey: any): (any, any)
+			local updated = transform(if type(old) == "table" then old :: StoredRoom else nil)
+			if updated == nil then
+				return nil, nil
+			end
+			return updated, updated.createdAt or oldSortKey
 		end, Config.ROOM_TTL_SECONDS)
 	end)
 	if not ok then
@@ -141,6 +172,40 @@ local function updateRoom(code: string, transform: (StoredRoom?) -> StoredRoom?)
 		return nil
 	end
 	return value :: StoredRoom
+end
+
+-- Baca sekumpulan room yang sedang menunggu, untuk ditampilkan sebagai daftar.
+--
+-- Yang dikirim balik `RoomSummary`, bukan room utuh: password dan susunan
+-- anggota tidak pernah boleh sampai ke orang yang belum jadi anggotanya.
+-- Pemisahannya ditegakkan `RoomRules.summarize`, dan ada unit test yang
+-- menjaga fungsi itu tidak pernah menyalin seluruh room.
+local function listRooms(): { RoomRules.RoomSummary }
+	local ok, entries = pcall(function()
+		return map:GetRangeAsync(Enum.SortDirection.Ascending, LIST_LIMIT)
+	end)
+	if not ok then
+		warn(string.format("[RoomService] gagal membaca daftar room: %s", tostring(entries)))
+		return {}
+	end
+	if type(entries) ~= "table" then
+		return {}
+	end
+
+	local out: { RoomRules.RoomSummary } = {}
+	for _, entry in entries :: { any } do
+		local value = entry.value
+		if type(value) == "table" then
+			local room = value :: StoredRoom
+			-- Room yang sudah penuh atau sudah berangkat disaring DI SINI,
+			-- bukan di client: baris yang bisa diklik tapi pasti ditolak
+			-- terbaca sebagai tombol rusak.
+			if RoomRules.isListable(room) then
+				table.insert(out, RoomRules.summarize(room))
+			end
+		end
+	end
+	return out
 end
 
 -- --------------------------------------------------------------------------
@@ -180,6 +245,10 @@ local function sendRoom(player: Player, room: StoredRoom?)
 			difficultyId = room.difficultyId,
 			status = room.status,
 			members = room.members,
+			-- `locked`, bukan `password`. Anggota room pun tidak perlu tahu
+			-- isinya -- yang dia perlu tahu cuma bahwa orang lain butuh
+			-- password untuk ikut, supaya dia tahu harus membagikannya.
+			locked = room.password ~= nil,
 			warmupSeconds = RoomRules.WARMUP_SECONDS,
 		}
 	end
@@ -341,7 +410,7 @@ local function newMember(player: Player): RoomRules.RoomMember
 	}
 end
 
-local function onCreateRoom(player: Player, rawDifficulty: unknown)
+local function onCreateRoom(player: Player, rawDifficulty: unknown, rawPassword: unknown)
 	if not RateLimit.check(limiter, player.UserId, "CreateRoom", os.clock()) then
 		return
 	end
@@ -403,6 +472,11 @@ local function onCreateRoom(player: Player, rawDifficulty: unknown)
 			code = code,
 			hostUserId = player.UserId,
 			difficultyId = rawDifficulty,
+			-- nil kalau host mengosongkan kotaknya, ATAU kalau yang dia ketik
+			-- tidak mungkin jadi password sah. Keduanya berarti room terbuka,
+			-- dan `normalizePassword` sengaja tidak membedakannya.
+			password = RoomRules.normalizePassword(rawPassword),
+			createdAt = os.time(),
 			-- Anotasi eksplisit: tanpa dia Luau melebarkan literal ini jadi
 			-- `string`, dan tabelnya tidak lagi cocok dengan `RoomStatus`.
 			status = "waiting" :: RoomRules.RoomStatus,
@@ -435,7 +509,7 @@ local function onCreateRoom(player: Player, rawDifficulty: unknown)
 	reject(player, "CreateRoom", "Gagal membuat room. Coba lagi.")
 end
 
-local function onJoinRoom(player: Player, rawCode: unknown)
+local function onJoinRoom(player: Player, rawCode: unknown, rawPassword: unknown)
 	if not RateLimit.check(limiter, player.UserId, "JoinRoom", os.clock()) then
 		return
 	end
@@ -460,6 +534,7 @@ local function onJoinRoom(player: Player, rawCode: unknown)
 	end
 
 	local member = newMember(player)
+	local password = RoomRules.normalizePassword(rawPassword)
 	local failure: string? = nil
 
 	local written = updateRoom(code, function(old: StoredRoom?): StoredRoom?
@@ -467,7 +542,7 @@ local function onJoinRoom(player: Player, rawCode: unknown)
 			failure = "Tidak ada room dengan kode itu."
 			return nil
 		end
-		local ok, reason = RoomRules.canJoin(old, player.UserId)
+		local ok, reason = RoomRules.canJoin(old, player.UserId, password)
 		if not ok then
 			failure = reason
 			return nil
@@ -624,6 +699,13 @@ local function onSetLoadout(player: Player, rawWeapon: unknown)
 	end)
 end
 
+local function onListRooms(player: Player)
+	if not RateLimit.check(limiter, player.UserId, "ListRooms", os.clock()) then
+		return
+	end
+	Remotes.Events.RoomList:FireClient(player, listRooms())
+end
+
 local function onStartRoom(player: Player)
 	if not RateLimit.check(limiter, player.UserId, "StartRoom", os.clock()) then
 		return
@@ -685,6 +767,7 @@ function RoomService.start()
 
 	Remotes.Events.CreateRoom.OnServerEvent:Connect(onCreateRoom)
 	Remotes.Events.JoinRoom.OnServerEvent:Connect(onJoinRoom)
+	Remotes.Events.ListRooms.OnServerEvent:Connect(onListRooms)
 	Remotes.Events.LeaveRoom.OnServerEvent:Connect(onLeaveRoom)
 	Remotes.Events.SetRoomReady.OnServerEvent:Connect(onSetReady)
 	Remotes.Events.SetRoomLoadout.OnServerEvent:Connect(onSetLoadout)

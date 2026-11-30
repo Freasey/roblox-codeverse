@@ -49,8 +49,16 @@ local EVENT_NAMES = {
 	-- semuanya Event: event tanpa handler jatuh ke tanah tanpa akibat,
 	-- sedangkan RemoteFunction tanpa handler membekukan pemanggilnya selamanya
 	-- (lihat catatan `GetLeaderboard` di bawah).
-	"CreateRoom", -- C -> S: difficultyId
-	"JoinRoom", -- C -> S: kode room
+	"CreateRoom", -- C -> S: difficultyId, password? (string kosong = terbuka)
+	"JoinRoom", -- C -> S: id room, password?
+	"ListRooms", -- C -> S: tanpa argumen, minta daftar room yang menunggu
+	-- S -> C, PER PEMAIN: daftar `RoomRules.RoomSummary`.
+	--
+	-- Ringkasan, BUKAN room utuh, dan itu batas keamanan bukan penghematan:
+	-- yang membukanya belum tentu anggota room mana pun, jadi dia tidak boleh
+	-- melihat password maupun susunan anggotanya. Yang memisahkan
+	-- `RoomRules.summarize`, dan ada unit test yang menjaganya.
+	"RoomList",
 	"LeaveRoom", -- C -> S: tanpa argumen
 	"SetRoomReady", -- C -> S: boolean
 	"SetRoomLoadout", -- C -> S: weaponId

@@ -39,7 +39,18 @@ RoomRules.WARMUP_SECONDS = 20
 -- dua angka ini berbeda, `RoomRules.validate()` di bawah yang akan berteriak.
 RoomRules.MAX_PLAYERS = 4
 
--- Huruf yang boleh muncul di kode room.
+-- Huruf yang boleh muncul di ID room.
+--
+-- Sejak 2026-11-30 ID ini TIDAK PERNAH DIKETIK PEMAIN: room dipilih dari
+-- daftar, bukan dari kode yang dibacakan ke teman. Yang tersisa fungsinya
+-- sebagai kunci unik di MemoryStore, dan sebagai nilai yang dikirim client
+-- saat dia menekan Gabung pada satu baris daftar -- jadi `normalizeCode` tetap
+-- jadi pintu validasi untuk nilai karangan.
+--
+-- Alasan di bawah ini sudah tidak berlaku lagi, tapi alfabetnya dipertahankan:
+-- ID yang muncul di log tetap lebih mudah dibedakan orang saat menelusuri
+-- masalah, dan mengubahnya sekarang cuma akan membuat room yang hidup di
+-- MemoryStore tidak bisa dibaca lagi.
 --
 -- I, L, dan O DIBUANG, bukan karena estetika: kode ini dibaca orang dari layar
 -- lalu diketik orang lain, sering lewat chat suara. "I" tidak bisa dibedakan
@@ -57,6 +68,17 @@ local LOOKALIKES: { [string]: string } = {
 	L = "1",
 }
 
+-- Panjang password room yang diterima.
+--
+-- Batas atasnya ada supaya satu entri MemoryStore tidak bisa digelembungkan
+-- pemain: nilai yang disimpan dibaca ulang tiap detik oleh tiap server lobby
+-- yang punya anggota room itu.
+--
+-- Batas bawahnya 1, bukan 4 atau 6: ini password room main bareng, bukan
+-- password akun. Memaksa panjang minimum cuma membuat host mengetik "1111".
+RoomRules.PASSWORD_MIN = 1
+RoomRules.PASSWORD_MAX = 24
+
 export type RoomStatus = "waiting" | "launching" | "closed"
 
 export type RoomMember = {
@@ -72,6 +94,26 @@ export type Room = {
 	difficultyId: string,
 	status: RoomStatus,
 	members: { RoomMember },
+	-- nil berarti room terbuka. Isinya TIDAK PERNAH dikirim ke client mana pun;
+	-- lihat `summarize` di bawah, yang cuma mengirim `locked`.
+	password: string?,
+}
+
+-- Satu baris di daftar room: satu-satunya bentuk room yang boleh dilihat orang
+-- yang BELUM jadi anggotanya.
+--
+-- Dipisah dari `Room`, dan bukan sekadar "Room tanpa beberapa field": yang
+-- memisahkannya siapa yang boleh melihatnya. Kalau keduanya satu tipe, satu
+-- baris lalai di RoomService akan menyiarkan password dan susunan anggota ke
+-- semua orang yang membuka daftar, dan tidak ada type checker yang akan
+-- menangkapnya.
+export type RoomSummary = {
+	code: string,
+	hostName: string,
+	difficultyId: string,
+	memberCount: number,
+	maxPlayers: number,
+	locked: boolean,
 }
 
 -- Ubah apa pun yang diketik pemain jadi kode kanonik, atau nil kalau tidak
@@ -131,6 +173,65 @@ function RoomRules.findMember(room: Room, userId: number): RoomMember?
 	return nil
 end
 
+-- Rapikan password yang diketik host atau yang dikirim saat bergabung.
+--
+-- Mengembalikan nil untuk "tidak ada password" (kotak isian dikosongkan) DAN
+-- untuk "tidak mungkin jadi password yang sah". Keduanya digabung dengan
+-- sengaja: dua-duanya berakhir sebagai room terbuka kalau datang dari host,
+-- dan sebagai percobaan masuk yang gagal kalau datang dari tamu, jadi tidak
+-- ada keputusan yang perlu dibedakan di pemanggil.
+--
+-- Spasi di UJUNG dibuang, spasi di TENGAH tidak. Bedanya penting: spasi ujung
+-- datang gratis dari copy-paste dan keyboard HP, sementara spasi tengah bisa
+-- jadi bagian password yang memang diniatkan host.
+function RoomRules.normalizePassword(input: unknown): string?
+	if type(input) ~= "string" then
+		return nil
+	end
+	local trimmed = string.match(input, "^%s*(.-)%s*$") or ""
+	if #trimmed < RoomRules.PASSWORD_MIN or #trimmed > RoomRules.PASSWORD_MAX then
+		return nil
+	end
+	return trimmed
+end
+
+-- Bentuk room yang aman dikirim ke siapa pun.
+--
+-- Nama host dicari dari daftar anggota, bukan disimpan sebagai field
+-- tersendiri: host bisa berganti saat yang lama keluar, dan dua tempat yang
+-- menyimpan "siapa host" akan berselisih tepat di saat itu.
+function RoomRules.summarize(room: Room): RoomSummary
+	local hostName = "?"
+	local host = RoomRules.findMember(room, room.hostUserId)
+	if host ~= nil then
+		hostName = host.name
+	elseif #room.members > 0 then
+		hostName = room.members[1].name
+	end
+
+	return {
+		code = room.code,
+		hostName = hostName,
+		difficultyId = room.difficultyId,
+		memberCount = #room.members,
+		maxPlayers = RoomRules.MAX_PLAYERS,
+		locked = room.password ~= nil,
+	}
+end
+
+-- Boleh tidak room ini muncul di daftar?
+--
+-- Room yang sudah berangkat atau sudah penuh TIDAK ditampilkan, dan itu bukan
+-- kerapian: baris yang bisa diklik tapi pasti ditolak adalah tombol rusak,
+-- dan pemain yang menekannya dua kali akan mengira daftarnya yang bohong.
+--
+-- Room BER-PASSWORD tetap muncul. Yang disembunyikan isinya, bukan
+-- keberadaannya -- host yang memasang password ingin memilih siapa yang masuk,
+-- bukan menghilang dari daftar.
+function RoomRules.isListable(room: Room): boolean
+	return room.status == "waiting" and #room.members < RoomRules.MAX_PLAYERS
+end
+
 function RoomRules.isHost(room: Room, userId: number): boolean
 	return room.hostUserId == userId
 end
@@ -140,7 +241,7 @@ end
 -- Mengembalikan alasan dalam bahasa yang bisa langsung ditampilkan, bukan kode
 -- error: tiap penolakan di sini berakhir di layar pemain, dan "ROOM_FULL"
 -- butuh tabel terjemahan kedua yang pasti ketinggalan.
-function RoomRules.canJoin(room: Room, userId: number): (boolean, string?)
+function RoomRules.canJoin(room: Room, userId: number, password: string?): (boolean, string?)
 	if room.status == "closed" then
 		return false, "Room ini sudah ditutup."
 	end
@@ -150,10 +251,21 @@ function RoomRules.canJoin(room: Room, userId: number): (boolean, string?)
 	if RoomRules.findMember(room, userId) ~= nil then
 		-- Bukan error: pemain yang menekan join dua kali, atau yang UI-nya
 		-- telat, harus mendarat di room yang sama dan bukan ditolak.
+		--
+		-- Diperiksa SEBELUM password, dan itu disengaja: anggota yang sudah di
+		-- dalam tidak boleh terlempar keluar cuma karena pengiriman keduanya
+		-- tidak membawa password lagi.
 		return true, nil
 	end
 	if #room.members >= RoomRules.MAX_PLAYERS then
 		return false, string.format("Room ini sudah penuh (%d pemain).", RoomRules.MAX_PLAYERS)
+	end
+	-- Password dibandingkan di SERVER, dengan nilai yang tidak pernah
+	-- meninggalkan server. Client cuma pernah tahu `locked`, tidak pernah
+	-- isinya -- jadi menebaknya tidak bisa dilakukan tanpa mengirim tebakan ke
+	-- sini satu per satu, dan itu kena rate limit seperti remote lain.
+	if room.password ~= nil and room.password ~= password then
+		return false, "Password room salah."
 	end
 	return true, nil
 end

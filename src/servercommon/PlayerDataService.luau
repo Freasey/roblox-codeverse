@@ -73,14 +73,32 @@ local function keyFor(userId: number): string
 	return string.format("Player_%d", userId)
 end
 
-local function retry<T>(label: string, fn: () -> T): (boolean, T?)
+-- Apakah pesan error ini berarti "API-nya memang dimatikan", bukan "lagi
+-- bermasalah sebentar".
+--
+-- Bedanya menentukan perlakuan: yang bermasalah sebentar pantas di-retry,
+-- yang dimatikan TIDAK AKAN PERNAH berhasil sebanyak apa pun dicoba. Retry
+-- terhadap yang kedua cuma menghabiskan 22 detik per percobaan untuk sampai
+-- ke jawaban yang sudah pasti sejak detik pertama.
+local function isApiBlocked(err: any): boolean
+	local text = string.lower(tostring(err))
+	return string.find(text, "api access", 1, true) ~= nil
+		or string.find(text, "not allowed", 1, true) ~= nil
+		or string.find(text, "studioaccesstoapis", 1, true) ~= nil
+end
+
+local function retry<T>(label: string, fn: () -> T): (boolean, T?, any)
 	local lastErr: any
 	for attempt = 1, Config.SAVE_RETRY_COUNT do
 		local ok, result = pcall(fn)
 		if ok then
-			return true, result
+			return true, result, nil
 		end
 		lastErr = result
+		-- API yang dimatikan tidak di-retry sama sekali. Lihat `isApiBlocked`.
+		if isApiBlocked(lastErr) then
+			break
+		end
 		if attempt < Config.SAVE_RETRY_COUNT then
 			-- Backoff eksponensial yang di-cap: 2, 4, 8, 8, ... Tanpa cap,
 			-- lima percobaan saja sudah 62 detik.
@@ -88,7 +106,7 @@ local function retry<T>(label: string, fn: () -> T): (boolean, T?)
 		end
 	end
 	warn(string.format("[PlayerDataService] %s gagal setelah retry: %s", label, tostring(lastErr)))
-	return false, nil
+	return false, nil, lastErr
 end
 
 -- Tidak ada DataStore sama sekali (place lokal belum di-publish, atau API
@@ -133,8 +151,22 @@ function PlayerDataService.load(player: Player): PlayerData?
 		return loadWithoutDataStore(player)
 	end
 
+	-- Dua kegagalan yang BENTUKNYA SAMA tapi artinya berlawanan, dan sampai
+	-- 2026-11-30 keduanya diperlakukan sama -- itu bug-nya.
+	--
+	--   `ok == false`           tulisannya ERROR: DataStore bermasalah, atau
+	--                           API-nya dimatikan. Tidak ada lock di mana pun.
+	--   `ok and result == nil`  tulisannya DIBATALKAN oleh transform di bawah,
+	--                           karena ada lock milik server lain yang hidup.
+	--
+	-- Hanya yang KEDUA yang pantas diulang, karena cuma lock yang bisa hilang
+	-- sendiri. Dulu keduanya jatuh ke cabang yang sama, jadi place yang API-nya
+	-- belum dicentang menghasilkan: 5 percobaan x 22 detik, dikali 3 putaran
+	-- "ke-lock di server lain", lalu pemainnya DI-KICK -- untuk lock yang tidak
+	-- pernah ada. Dua menit menunggu untuk jawaban yang sudah pasti sejak
+	-- panggilan pertama.
 	for attempt = 1, LOCK_RETRY_LIMIT do
-		local ok, result = retry("UpdateAsync(load)", function()
+		local ok, result, err = retry("UpdateAsync(load)", function()
 			return dataStore:UpdateAsync(key, function(old: any): any?
 				local data = DataSchema.migrate(old and old.data or {}, Config.DEFAULT_DATA :: any)
 				local lock = old and old.lock
@@ -159,6 +191,21 @@ function PlayerDataService.load(player: Player): PlayerData?
 			loaded[userId] = true
 			PlayerDataService.onLoaded:Fire(player, entry.data)
 			return entry.data
+		end
+
+		if not ok then
+			-- Bukan lock. Mengulanginya tidak akan mengubah apa pun.
+			if isApiBlocked(err) then
+				warn(
+					string.format(
+						"[PlayerDataService] DataStore menolak akses untuk %s. "
+							.. "Centang Game Settings -> Security -> Enable Studio Access to "
+							.. "API Services, lalu restart playtest.",
+						player.Name
+					)
+				)
+			end
+			return loadWithoutDataStore(player)
 		end
 
 		if attempt < LOCK_RETRY_LIMIT then

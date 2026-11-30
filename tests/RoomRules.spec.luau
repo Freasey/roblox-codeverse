@@ -413,6 +413,139 @@ local cases: { Case } = {
 		end,
 	},
 
+	-- -------------------------------------------------------------- password
+	{
+		name = "password biasa diterima apa adanya",
+		run = function()
+			assert(RoomRules.normalizePassword("rahasia") == "rahasia", "password sah berubah")
+		end,
+	},
+	{
+		name = "spasi di ujung dibuang, spasi di tengah dipertahankan",
+		run = function()
+			-- Bedanya disengaja: spasi ujung datang gratis dari copy-paste dan
+			-- keyboard HP, sementara spasi tengah bisa memang diniatkan host.
+			assert(RoomRules.normalizePassword("  abc  ") == "abc", "spasi ujung tidak dibuang")
+			assert(RoomRules.normalizePassword("a b c") == "a b c", "spasi tengah ikut dibuang")
+		end,
+	},
+	{
+		name = "password kosong, bukan string, dan kepanjangan ditolak",
+		run = function()
+			assert(RoomRules.normalizePassword("") == nil, "string kosong diterima")
+			assert(RoomRules.normalizePassword("   ") == nil, "spasi saja diterima")
+			assert(RoomRules.normalizePassword(nil) == nil, "nil diterima")
+			assert(RoomRules.normalizePassword(1234) == nil, "angka diterima")
+			assert(RoomRules.normalizePassword({}) == nil, "tabel diterima")
+			assert(
+				RoomRules.normalizePassword(string.rep("x", RoomRules.PASSWORD_MAX + 1)) == nil,
+				"password kepanjangan diterima"
+			)
+		end,
+	},
+	{
+		name = "room terkunci menolak password yang salah dan yang tidak ada",
+		run = function()
+			local room = makeRoom({ password = "rahasia" })
+			local okRight = RoomRules.canJoin(room, 2, "rahasia")
+			assert(okRight, "password benar ditolak")
+
+			local okWrong, wrongReason = RoomRules.canJoin(room, 2, "salah")
+			assert(not okWrong, "password salah diterima")
+			assert(
+				wrongReason ~= nil and string.find(wrongReason :: string, "assword") ~= nil,
+				"alasan tidak menyebut password"
+			)
+
+			local okNone = RoomRules.canJoin(room, 2, nil)
+			assert(not okNone, "room terkunci dimasuki tanpa password")
+		end,
+	},
+	{
+		name = "room terbuka tidak peduli password yang dikirim",
+		run = function()
+			local room = makeRoom()
+			assert(RoomRules.canJoin(room, 2, nil), "room terbuka menolak tanpa password")
+			assert(RoomRules.canJoin(room, 2, "apa saja"), "room terbuka menolak dengan password")
+		end,
+	},
+	{
+		name = "anggota lama tetap masuk walau pengiriman kedua tanpa password",
+		run = function()
+			-- Kasus nyatanya: UI mengirim ulang tanpa membawa password lagi.
+			-- Menolaknya akan melempar keluar orang yang sudah di dalam.
+			local room = makeRoom({
+				password = "rahasia",
+				members = { member(1, "Host", true), member(2, "Tamu", false) },
+			})
+			assert(RoomRules.canJoin(room, 2, nil), "anggota lama ditolak karena password")
+		end,
+	},
+
+	-- --------------------------------------------------------------- daftar
+	{
+		name = "ringkasan room tidak pernah membawa password",
+		run = function()
+			-- Satu-satunya test yang menjaga password tidak bocor ke client.
+			-- Kalau `summarize` suatu saat diubah jadi menyalin seluruh room,
+			-- baris ini yang menangkapnya.
+			local summary = RoomRules.summarize(makeRoom({ password = "rahasia" }))
+			assert((summary :: any).password == nil, "password ikut terkirim")
+			assert((summary :: any).members == nil, "daftar anggota ikut terkirim")
+			assert(summary.locked, "room terkunci tidak ditandai locked")
+		end,
+	},
+	{
+		name = "ringkasan room terbuka ditandai tidak terkunci",
+		run = function()
+			assert(not RoomRules.summarize(makeRoom()).locked, "room terbuka ditandai terkunci")
+		end,
+	},
+	{
+		name = "ringkasan menyebut nama host, termasuk sesudah host berganti",
+		run = function()
+			local room = makeRoom({
+				hostUserId = 2,
+				members = { member(1, "Lama", true), member(2, "Baru", true) },
+			})
+			local summary = RoomRules.summarize(room)
+			assert(summary.hostName == "Baru", "nama host salah: " .. summary.hostName)
+			assert(summary.memberCount == 2, "jumlah anggota salah")
+			assert(summary.maxPlayers == RoomRules.MAX_PLAYERS, "batas pemain salah")
+		end,
+	},
+	{
+		name = "room yang penuh atau sudah berangkat tidak muncul di daftar",
+		run = function()
+			assert(RoomRules.isListable(makeRoom()), "room sehat tidak muncul di daftar")
+
+			local full = {}
+			for index = 1, RoomRules.MAX_PLAYERS do
+				table.insert(full, member(index, "P" .. index, true))
+			end
+			assert(not RoomRules.isListable(makeRoom({ members = full })), "room penuh muncul")
+			assert(
+				not RoomRules.isListable(makeRoom({ status = "launching" })),
+				"room yang sudah berangkat muncul"
+			)
+			assert(
+				not RoomRules.isListable(makeRoom({ status = "closed" })),
+				"room tertutup muncul"
+			)
+		end,
+	},
+	{
+		name = "room ber-password tetap muncul di daftar",
+		run = function()
+			-- Yang disembunyikan isinya, bukan keberadaannya: host yang memasang
+			-- password ingin memilih siapa yang masuk, bukan menghilang.
+			assert(
+				RoomRules.isListable(makeRoom({ password = "rahasia" })),
+				"room terkunci disembunyikan dari daftar"
+			)
+		end,
+	},
+
 	-- ------------------------------------------------------------ konstanta
 	{
 		name = "konstanta modul ini konsisten",
