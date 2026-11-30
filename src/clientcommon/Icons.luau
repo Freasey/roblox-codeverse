@@ -61,8 +61,13 @@ export type Entry = {
 	glyph: string,
 }
 
--- 21 entri = 21 PNG di assets/icons. Tiga senjata TIDAK ada di sini: mereka
--- dirender sebagai model 3D lewat WeaponViewport, bukan gambar.
+-- 20 entri = 20 PNG di `assets/icons`. Tiga senjata TIDAK ada di sini:
+-- mereka dirender sebagai model 3D lewat WeaponViewport, bukan gambar.
+--
+-- ID-nya diisi `scripts/upload-icons.ps1`, bukan tangan. Mengetik 20 angka
+-- 16 digit dari layar dashboard adalah pekerjaan yang pasti salah di salah
+-- satu barisnya, dan salahnya muncul sebagai ikon yang tertukar -- bukan
+-- sebagai error.
 local ENTRIES: { [string]: Entry } = {
 	coin = { assetId = "", fallback = "$", glyph = "$" },
 	level = { assetId = "", fallback = "Lv", glyph = "Lv" },
