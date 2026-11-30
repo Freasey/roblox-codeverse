@@ -109,6 +109,34 @@ function Icons.content(key: string): string?
 	return entry.assetId
 end
 
+-- Bentuk KEDUA dari gambar yang sama: thumbnail aset.
+--
+-- Unggahan lewat Open Cloud menghasilkan aset ber-tipe Decal, dan ada
+-- perselisihan lama soal apakah ID Decal bisa dipakai langsung di
+-- `ImageLabel.Image`. Dokumentasi Roblox menyuruh memakai `rbxassetid://` apa
+-- adanya; sebagian developer melaporkan yang keluar cuma kotak kosong karena
+-- ImageLabel menunggu ID Image, bukan ID Decal.
+--
+-- Daripada memilih salah satu dan berharap, slot mencoba keduanya: `rbxassetid`
+-- dulu, lalu `rbxthumb` kalau yang pertama tidak kunjung termuat. `rbxthumb`
+-- bekerja untuk aset APA PUN tanpa perlu tahu ID gambar di baliknya -- yang
+-- dirender memang gambar itu sendiri, cuma lewat jalur thumbnail.
+--
+-- Ukurannya tidak bebas: Roblox cuma melayani beberapa ukuran thumbnail, dan
+-- 420x420 yang terbesar untuk aset. Dipakai untuk semua slot, lalu dikecilkan
+-- ImageLabel -- mengecilkan gambar selalu aman, membesarkannya tidak.
+function Icons.thumbContent(key: string): string?
+	local entry = ENTRIES[key]
+	if entry == nil or MODE ~= "id" then
+		return nil
+	end
+	local numeric = string.match(entry.assetId, "(%d+)")
+	if numeric == nil then
+		return nil
+	end
+	return string.format("rbxthumb://type=Asset&w=420&h=420&id=%s", numeric)
+end
+
 -- Teks cadangan yang pantas untuk ukuran slot ini. Batasnya 36 piksel: di
 -- bawah itu satu kata tidak lagi terbaca, di atasnya satu karakter terlihat
 -- seperti salah cetak.
@@ -127,8 +155,14 @@ end
 -- Berapa lama slot menunggu gambar sebelum menyerah ke teks. Dua detik: cukup
 -- untuk unduhan pertama di koneksi lambat, cukup singkat supaya pemain tidak
 -- melihat kotak kosong lama-lama kalau gambarnya memang tidak ada.
-local LOAD_TIMEOUT = 2
-local LOAD_POLL = 0.1
+-- Berapa lama tiap bentuk rujukan ditunggu sebelum menyerah.
+--
+-- Dulu 2 detik untuk satu percobaan, dan itu terlalu pendek: menu ini membuat
+-- 20-an slot sekaligus saat pemain masuk, jadi semuanya mengantre di koneksi
+-- yang sama. Di koneksi lambat, gambar yang baik-baik saja pun kalah dari
+-- tenggatnya.
+local LOAD_TIMEOUT = 6
+local LOAD_POLL = 0.15
 
 -- Satu slot ikon: Frame tanpa latar, berisi teks cadangan dan (kalau ada)
 -- ImageLabel di atasnya.
@@ -182,18 +216,53 @@ function Icons.slot(parent: Instance, key: string, size: number): Frame
 	image.Parent = root
 
 	task.spawn(function()
-		local deadline = os.clock() + LOAD_TIMEOUT
-		while os.clock() < deadline do
-			if image.IsLoaded then
+		local function waitForLoad(): boolean
+			local deadline = os.clock() + LOAD_TIMEOUT
+			while os.clock() < deadline do
+				if image.IsLoaded then
+					return true
+				end
+				task.wait(LOAD_POLL)
+			end
+			return false
+		end
+
+		if waitForLoad() then
+			image.ImageTransparency = 0
+			text.Visible = false
+			return
+		end
+
+		-- Percobaan kedua lewat thumbnail. Lihat `Icons.thumbContent`.
+		local thumb = Icons.thumbContent(key)
+		if thumb ~= nil and thumb ~= content then
+			image.Image = thumb
+			if waitForLoad() then
 				image.ImageTransparency = 0
 				text.Visible = false
 				return
 			end
-			task.wait(LOAD_POLL)
 		end
-		-- Habis waktu: gambarnya tidak ada atau belum lolos moderasi. Slot
-		-- tetap terbaca karena teksnya tidak pernah dihapus.
-		image:Destroy()
+
+		-- Dua-duanya gagal: gambarnya belum lolos moderasi, ID-nya salah, atau
+		-- koneksinya putus. ImageLabel-nya TIDAK dihapus -- dia dibiarkan
+		-- transparan, jadi kalau moderasi lolos beberapa menit kemudian
+		-- gambarnya tetap bisa muncul tanpa pemain keluar-masuk. Yang terlihat
+		-- sementara itu teks cadangan, yang memang tidak pernah dihapus.
+		task.spawn(function()
+			-- Dua menit, lalu berhenti. Bukan loop abadi: gambar yang ditolak
+			-- moderasi tidak akan pernah termuat, dan 20 slot yang
+			-- memeriksanya selamanya adalah 20 utas yang tidak pernah mati
+			-- selama pemain di lobby.
+			for _ = 1, 24 do
+				task.wait(5)
+				if image.IsLoaded then
+					image.ImageTransparency = 0
+					text.Visible = false
+					return
+				end
+			end
+		end)
 	end)
 
 	return root
