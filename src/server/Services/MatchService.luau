@@ -17,6 +17,14 @@
 --     dan dua layar tunggu berurutan cuma membuat orang mengira game-nya
 --     macet.
 --
+-- Pendatang yang BUKAN dari room dipulangkan ke place lobby. Dua keadaan yang
+-- memicunya, dan dua-duanya milik server, bukan milik pemain: server ini bukan
+-- server privat (`game.PrivateServerId` kosong, artinya dia sampai lewat link
+-- langsung atau join teman), atau match di sini sudah selesai. Pemeriksaannya
+-- sengaja tidak menyentuh muatan teleport pemain sama sekali, supaya tidak ada
+-- satu pun cara bagi pemain yang datang lewat alur yang benar untuk tersaring
+-- -- termasuk saat dia rejoin setelah koneksinya putus.
+--
 -- `Warmup` BUKAN sekadar nama baru untuk `Countdown`. Dia ada karena teleport
 -- tidak menurunkan semua orang bersamaan: pemain terakhir bisa mendarat
 -- beberapa detik setelah yang pertama, dan dia tetap butuh waktu melihat
@@ -107,6 +115,34 @@ local participantCount = 0
 -- seluruh room), jadi siapa pun yang sampai duluan membawa jawaban yang sama.
 local difficultyId = "normal"
 local difficultyLocked = false
+
+-- Apakah server ini server privat yang dipesan sebuah room.
+--
+-- `game.PrivateServerId` diisi Roblox untuk server yang lahir dari
+-- `ReserveServer`, dan KOSONG untuk server publik biasa. Itu yang membedakan
+-- "server milik room" dari "server arena yang didatangi orang lewat jalan
+-- lain" -- link langsung ke place arena, join teman, atau sisa server lama.
+--
+-- Pemeriksaannya sengaja di SERVER, bukan di pemain, dan itu inti
+-- rancangannya: pemain yang datang lewat alur yang benar SELALU mendarat di
+-- server privat, jadi dia tidak akan pernah bisa tersaring di sini -- apa pun
+-- yang terjadi pada muatan teleportnya, dan termasuk saat dia rejoin setelah
+-- koneksinya putus (rejoin tidak membawa muatan lagi, tapi server-nya tetap
+-- server privat yang sama).
+--
+-- Kalau sebaliknya yang dipakai -- memeriksa muatan tiap pemain -- satu bug
+-- kecil di pembacaan muatan akan memulangkan SEMUA ORANG, termasuk yang
+-- datangnya benar, dan game-nya tidak bisa dimainkan sama sekali.
+local isRoomServer = game.PrivateServerId ~= ""
+
+-- Penjaga supaya kepulangan cuma dijalankan SEKALI.
+--
+-- Tanpa dia, cabang `Ended` di `tick` memanggil `returnToLobbyPlace()` tiap
+-- 0,2 detik selamanya: timer sudah 0, dikurangi delta jadi negatif, dan
+-- `timer <= 0` benar lagi di tiap putaran. Yang terlihat di Output warn
+-- teleport gagal yang berulang tanpa henti; yang terjadi di belakangnya
+-- TeleportAsync dipanggil lima kali per detik untuk pemain yang sama.
+local returnedHome = false
 
 local started = false
 local ticker: thread? = nil
@@ -213,19 +249,23 @@ end
 -- dibuat untuk match lain. Yang tidak lolos jatuh ke senjata yang tersimpan di
 -- datanya -- diam-diam dan tanpa menghalangi dia bermain, karena di titik ini
 -- dia sudah berdiri di arena dan tidak punya layar lain untuk dikirimi pesan.
-local function applyTeleportPayload(player: Player)
+-- Baca muatan teleport yang dibawa pemain. TIDAK yield, jadi aman dipanggil
+-- di dalam handler `PlayerAdded` sebelum keputusan apa pun diambil soal dia.
+--
+-- Dipisah dari penerapannya di bawah justru karena itu: keputusan "dia boleh
+-- di sini atau harus dipulangkan" harus diambil SEKARANG, sementara penerapan
+-- senjatanya menunggu data pemain selesai dimuat dari DataStore.
+local function readPayload(player: Player): RoomRules.TeleportPayload?
 	local ok, joinData = pcall(function()
 		return player:GetJoinData()
 	end)
 	if not ok or type(joinData) ~= "table" then
-		return
+		return nil
 	end
+	return RoomRules.readTeleportPayload((joinData :: any).TeleportData)
+end
 
-	local payload = RoomRules.readTeleportPayload((joinData :: any).TeleportData)
-	if payload == nil then
-		return
-	end
-
+local function applyTeleportPayload(player: Player, payload: RoomRules.TeleportPayload)
 	if not difficultyLocked and Difficulties[payload.difficultyId] ~= nil then
 		difficultyId = payload.difficultyId
 		difficultyLocked = true
@@ -261,6 +301,47 @@ local function applyTeleportPayload(player: Player)
 	PlayerDataService.update(player, function(d)
 		d.equippedWeapon = weaponId
 	end)
+end
+
+-- Pulangkan SATU pemain ke place lobby.
+--
+-- Dipakai untuk pendatang yang tidak punya urusan di server ini: dia sampai ke
+-- place arena lewat link langsung, lewat join teman, atau ke server sisa yang
+-- match-nya sudah selesai. Tanpa ini dia berdiri di arena tanpa room, tanpa
+-- kesulitan yang dipilih siapa pun, dan -- kalau match sudah selesai -- tanpa
+-- satu pun kejadian yang akan terjadi lagi di server itu.
+--
+-- Mengembalikan `false` kalau dia TIDAK BISA dipulangkan, dan pemanggil di
+-- bawah memperlakukan itu sebagai "biarkan dia main". Itu bukan kelonggaran
+-- melainkan satu-satunya pilihan yang masuk akal saat `LOBBY_PLACE_ID` belum
+-- diisi: memulangkan yang gagal akan mengurung dia di arena kosong, sementara
+-- membiarkannya setidaknya memberi dia game yang bisa dimainkan.
+local function sendHome(player: Player, reason: string): boolean
+	if Config.LOBBY_PLACE_ID <= 0 then
+		warn(
+			string.format(
+				"[MatchService] %s mendarat tanpa room (%s) tapi LOBBY_PLACE_ID belum diisi, "
+					.. "dia dibiarkan main di sini",
+				player.Name,
+				reason
+			)
+		)
+		return false
+	end
+
+	local ok, err = pcall(function()
+		-- `TeleportAsync` dengan daftar berisi satu orang, bukan `Teleport`
+		-- yang lama: satu API untuk semua kepulangan di file ini, dan yang ini
+		-- yang punya penanganan error yang benar.
+		TeleportService:TeleportAsync(Config.LOBBY_PLACE_ID, { player })
+	end)
+	if not ok then
+		warn(string.format("[MatchService] gagal memulangkan %s: %s", player.Name, tostring(err)))
+		return false
+	end
+
+	print(string.format("[MatchService] %s dipulangkan ke lobby (%s)", player.Name, reason))
+	return true
 end
 
 -- Pemain ini ikut match. Dipanggil saat dia masuk, bukan saat Warmup habis:
@@ -392,11 +473,27 @@ end
 
 local function tick(delta: number)
 	if state == "Warmup" then
-		-- Tidak ada syarat yang bisa membatalkan fase ini, dan itu disengaja.
-		-- Dulu `Loadout` dan `Countdown` dibatalkan kalau ada yang mencabut
-		-- Ready; di sini tidak ada Ready untuk dicabut, karena semua orang
-		-- sudah menyatakan siap sebelum berangkat. Satu-satunya jalan keluar
-		-- adalah pergi dari server.
+		-- Hitung mundur DITAHAN selama belum ada satu pun pemain.
+		--
+		-- Tanpa penahan ini, server arena yang baru naik tapi belum kedatangan
+		-- siapa pun tetap menghabiskan 20 detiknya, lalu menjalankan wave 1,
+		-- lalu seluruh match, sendirian: musuh berjalan, Core hancur, dan
+		-- `abandonMatch` tidak pernah menyelamatkannya karena syaratnya
+		-- `participantCount > 0` sementara tidak ada peserta sama sekali.
+		-- Server itu berakhir di `Ended` selamanya, dan siapa pun yang masuk
+		-- belakangan mendarat di match yang sudah usai.
+		--
+		-- Ditahan, bukan di-reset: pemain pertama yang mendarat mendapat 20
+		-- detik penuh, dan yang menyusul beberapa detik kemudian ikut sisa
+		-- waktu yang sama -- persis yang dimaksud fase ini.
+		if #Players:GetPlayers() == 0 then
+			return
+		end
+
+		-- Tidak ada syarat lain yang bisa membatalkan fase ini, dan itu
+		-- disengaja. Dulu `Loadout` dan `Countdown` dibatalkan kalau ada yang
+		-- mencabut Ready; di sini tidak ada Ready untuk dicabut, karena semua
+		-- orang sudah menyatakan siap sebelum berangkat.
 		timer -= delta
 		if timer <= 0 then
 			timer = 0
@@ -419,9 +516,13 @@ local function tick(delta: number)
 			return
 		end
 	elseif state == "Ended" then
+		if returnedHome then
+			return
+		end
 		timer -= delta
 		if timer <= 0 then
 			timer = 0
+			returnedHome = true
 			returnToLobbyPlace()
 		end
 	end
@@ -545,9 +646,35 @@ function MatchService.start()
 			MatchService.placeCharacter(player)
 		end
 
+		-- Dua keadaan yang membuat pemain ini TIDAK punya urusan di sini, dan
+		-- dua-duanya milik SERVER, bukan milik dia:
+		--
+		--   1. server ini bukan server privat milik room mana pun -- dia
+		--      sampai lewat link langsung ke place arena atau lewat join
+		--      teman, dan tidak ada room yang pernah memberangkatkannya;
+		--   2. match di server ini sudah selesai -- yang tersisa cuma layar
+		--      hasil milik orang lain, dan tidak akan ada kejadian apa pun
+		--      lagi di sini.
+		--
+		-- Peserta yang rejoin ke match yang MASIH BERJALAN tidak kena
+		-- dua-duanya: server-nya tetap server privat, dan state-nya belum
+		-- `Ended`.
+		if not isRoomServer or state == "Ended" then
+			local reason = if not isRoomServer
+				then "server arena publik, bukan milik room"
+				else "match di server ini sudah selesai"
+			if sendHome(player, reason) then
+				return
+			end
+			-- `sendHome` gagal -- `LOBBY_PLACE_ID` belum diisi, atau teleport
+			-- ditolak. Dia dibiarkan main di sini daripada dikurung di arena
+			-- yang tidak bisa dia tinggalkan. Jalur inilah yang juga dipakai
+			-- saat menguji place arena sendirian di Studio.
+		end
+
 		-- Siapa pun yang mendarat di server privat ini adalah peserta. Tidak
-		-- ada penonton: satu-satunya cara sampai ke sini adalah ikut room yang
-		-- berangkat bersama.
+		-- ada penonton: satu-satunya cara sampai ke sini lewat alur yang benar
+		-- adalah ikut room yang berangkat bersama.
 		--
 		-- Kecuali setelah match selesai. Pemain yang masuk saat layar hasil
 		-- sudah tampil tidak didaftarkan, supaya dia tidak ikut dihitung
@@ -556,11 +683,20 @@ function MatchService.start()
 			enroll(player)
 		end
 
-		-- Muatan teleport dibaca di thread terpisah: `applyTeleportPayload`
-		-- memanggil `PlayerDataService.waitFor` yang YIELD, dan menahannya di
-		-- sini akan menunda `broadcast()` di bawah untuk pemain itu -- HUD-nya
-		-- kosong selama datanya dimuat.
-		task.spawn(applyTeleportPayload, player)
+		-- Muatan teleport dibaca SEKARANG (tidak yield), tapi diterapkan di
+		-- thread terpisah: `applyTeleportPayload` memanggil
+		-- `PlayerDataService.waitFor` yang YIELD, dan menahannya di sini akan
+		-- menunda `broadcast()` di bawah untuk pemain itu -- HUD-nya kosong
+		-- selama datanya dimuat.
+		--
+		-- Muatan yang tidak terbaca TIDAK memulangkan siapa pun. Dia cuma
+		-- berarti pemain ini memakai senjata yang tersimpan di datanya dan
+		-- kesulitan yang sudah dikunci pemain lain -- degradasi yang halus,
+		-- bukan pintu yang ditutup.
+		local payload = readPayload(player)
+		if payload ~= nil then
+			task.spawn(applyTeleportPayload, player, payload)
+		end
 
 		broadcast()
 	end
@@ -592,6 +728,19 @@ function MatchService.start()
 	end)
 
 	broadcast()
+	-- Jenis server disebut di Output sejak baris pertama. Tanpa ini, "kenapa
+	-- saya dilempar balik ke lobby" dan "kenapa match-nya tidak mulai" cuma
+	-- bisa ditebak; dengan ini dua-duanya terjawab sebelum pertanyaannya
+	-- sempat muncul.
+	if isRoomServer then
+		print(string.format("[MatchService] server privat room (%s)", game.PrivateServerId))
+	else
+		warn(
+			"[MatchService] server arena PUBLIK, bukan milik room. Pemain yang mendarat di sini "
+				.. "dipulangkan ke lobby. Pastikan place LOBBY yang jadi start place universe-nya."
+		)
+	end
+
 	print(
 		string.format(
 			"[MatchService] siap, %d wave, warmup %ds, intermission %ds",

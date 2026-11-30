@@ -287,6 +287,28 @@ Jujur, karena ini mudah disalahpahami sebagai "sudah beres":
   gagal teleport. Tidak satu pun bisa dijalankan dari command line, dan tidak
   satu pun bisa dijalankan di Studio.
 
+  **Pendatang yang bukan dari room dipulangkan.** Place arena memeriksa
+  `game.PrivateServerId`: kosong berarti server publik, yaitu orang yang sampai
+  lewat link langsung atau join teman, dan dia di-teleport balik ke lobby.
+  Pemeriksaannya sengaja ada di SERVER, bukan di muatan teleport tiap pemain —
+  kalau sebaliknya, satu bug kecil di pembacaan muatan akan memulangkan semua
+  orang termasuk yang datangnya benar, dan game-nya tidak bisa dimainkan sama
+  sekali. Pemain yang rejoin setelah koneksinya putus juga aman: dia tidak
+  membawa muatan lagi, tapi server-nya tetap server privat yang sama. Kalau
+  kepulangannya gagal (`LOBBY_PLACE_ID` belum diisi, misalnya saat menguji
+  arena sendirian di Studio) dia dibiarkan main, bukan dikurung.
+
+  **Place LOBBY harus jadi start place universe-nya.** Itu yang membuat orang
+  tidak pernah mendarat di arena duluan. Kalau terbalik, semua orang akan
+  dipulangkan terus-menerus dan tidak ada yang bisa masuk game.
+
+  Dua bug yang ketahuan saat menelusuri jalur ini, dan dua-duanya sudah
+  ditutup: hitung mundur `Warmup` dulu jalan terus walaupun server masih
+  kosong — server arena yang tidak pernah didatangi siapa pun akan memainkan
+  seluruh match sendirian lalu duduk di `Ended` selamanya — dan cabang `Ended`
+  memanggil kepulangan tiap 0,2 detik tanpa henti, karena timer yang sudah nol
+  terus dikurangi jadi negatif.
+
   **Dua ID place HARUS diisi tangan sebelum apa pun bisa jalan**:
   `Config.LOBBY_PLACE_ID` dan `Config.ARENA_PLACE_ID`, dua-duanya masih `0`.
   Keduanya diperiksa saat boot dan mengeluarkan warn yang menyebut persis apa
