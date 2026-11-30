@@ -27,6 +27,8 @@ local suites: { { name: string, cases: { Case } } } = {
 	{ name = "MoveRules", cases = require("./MoveRules.spec") },
 	{ name = "RoomRules", cases = require("./RoomRules.spec") },
 	{ name = "Settings", cases = require("./Settings.spec") },
+	{ name = "FormRules", cases = require("./FormRules.spec") },
+	{ name = "Abilities", cases = require("./Abilities.spec") },
 }
 
 local passed = 0
