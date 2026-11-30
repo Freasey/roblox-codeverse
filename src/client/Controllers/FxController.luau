@@ -28,7 +28,9 @@ local Workspace = game:GetService("Workspace")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local WeaponVisuals = require(ReplicatedStorage.Shared.Modules.WeaponVisuals)
+local Settings = require(ReplicatedStorage.Shared.Modules.Settings)
 local CameraController = require(script.Parent.CameraController)
+local ProfileStore = require(script.Parent.Parent.Common.ProfileStore)
 
 local FxController = {}
 
@@ -110,11 +112,20 @@ end
 -- 2. Percikan dan angka damage
 -- --------------------------------------------------------------------------
 
+-- Jatah efek per detik DIKALI pengaturan kualitas pemain. Yang dikurangi
+-- pertama bukan jenis efeknya melainkan jumlahnya: pemain yang menurunkan
+-- kualitas tetap melihat percikan dan angka damage di pukulan-pukulan
+-- pentingnya, cuma tidak semuanya saat 40 musuh kena sekaligus.
+--
+-- Dihitung tiap kali jatahnya diisi ulang, bukan sekali saat start: pemain
+-- bisa mengubah setelannya di lobby lalu masuk arena lagi tanpa client ini
+-- dibuat ulang, dan jatah yang dihitung sekali akan memakai angka lama.
 local function spendBudget(): boolean
 	local now = os.clock()
 	if now - lastBudgetAt >= 1 then
 		lastBudgetAt = now
-		fxBudget = MAX_FX_PER_SECOND
+		local scale = Settings.effectScale(ProfileStore.getSettings())
+		fxBudget = math.max(1, math.floor(MAX_FX_PER_SECOND * scale + 0.5))
 	end
 	if fxBudget <= 0 then
 		return false
@@ -383,8 +394,18 @@ end
 local matchState = "Lobby"
 
 local function spawnBurst(position: Vector3, color: Color3, count: number, spread: number)
-	for index = 1, count do
-		local angle = (index / count) * math.pi * 2
+	-- Pecahan adalah efek yang paling banyak jumlahnya di layar dan paling
+	-- sedikit membawa informasi: yang memberi tahu pemain musuh sudah mati
+	-- adalah musuhnya yang hilang, bukan pecahannya. Jadi dia yang pertama
+	-- dimatikan saat pemain mematikan partikel, dan jumlahnya yang pertama
+	-- dipotong saat kualitasnya diturunkan.
+	local settings = ProfileStore.getSettings()
+	if not settings.particles then
+		return
+	end
+	local scaled = math.max(3, math.floor(count * Settings.effectScale(settings) + 0.5))
+	for index = 1, scaled do
+		local angle = (index / scaled) * math.pi * 2
 		local direction = Vector3.new(math.cos(angle), 0.45, math.sin(angle))
 		local shard = makeFx(
 			"Shard",

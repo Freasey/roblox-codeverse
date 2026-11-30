@@ -30,6 +30,8 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local ProfileStore = require(script.Parent.Parent.Common.ProfileStore)
+
 local CameraController = {}
 
 local localPlayer = Players.LocalPlayer
@@ -77,6 +79,18 @@ local shakeSeed = 0
 -- pernah membuat layar tidak terbaca sama sekali.
 function CameraController.shake(amount: number)
 	if type(amount) ~= "number" or amount ~= amount then
+		return
+	end
+	-- Pemain bisa mematikan guncangan kamera di layar Settings, dan gerbangnya
+	-- di SINI -- bukan di tiap pemanggil. Ada empat pemanggil hari ini
+	-- (FxController: Core kena pukul, musuh mati, ledakan, boss), dan gerbang
+	-- yang ditaruh di pemanggil berarti pemanggil kelima nanti akan
+	-- melewatkannya tanpa ada yang menyadarinya sampai ada pemain yang
+	-- mengeluh layarnya tetap bergetar.
+	--
+	-- Guncangan kamera bukan hiasan untuk semua orang: dia penyebab mual bagi
+	-- sebagian pemain, jadi setelan ini bukan soal performa.
+	if not ProfileStore.getSettings().cameraShake then
 		return
 	end
 	trauma = math.clamp(trauma + amount, 0, 1)

@@ -691,6 +691,74 @@ Jujur, karena ini mudah disalahpahami sebagai "sudah beres":
   **kembalikan ke `false` sebelum commit**; nilainya tidak pernah masuk
   DataStore, tapi pembelian senjata jadi tidak bisa diuji selama dia hidup.
 
+### 4.x Menu lobby digambar ulang dari mockup (2026-11-30)
+
+Seluruh UI place lobby diganti mengikuti `malware-invasion-menu.zip` (mockup
+HTML + 21 PNG ikon, dibuat di sesi lain). **Belum pernah dijalankan satu kali
+pun di Studio maupun di client Roblox** -- yang ada di bawahnya cuma stylua,
+selene, dua pass type check, dan 351 unit test.
+
+**Yang sekarang ada:**
+
+- `src/clientcommon/MenuKit.luau` -- bahasa visual menu: navy, sudut 28px,
+  badge, chip, slider, toast, modal. **Terpisah dari `UiKit.luau`** yang tetap
+  jadi bahasa HUD arena; mengubah `UiKit` jadi navy akan mengubah HUD arena
+  juga.
+- `src/clientcommon/Icons.luau` -- satu tempat untuk 21 ikon. `MODE = "name"`
+  merujuk gambar lewat `rbxgameasset://Images/<nama>` (Asset Manager, tanpa ID);
+  kalau format itu ternyata tidak memuat, tukar ke `"id"` dan isi `assetId` per
+  entri. **Tiap slot punya cadangan teks**, jadi layar tetap utuh tanpa satu
+  gambar pun.
+- `src/clientcommon/WeaponViewport.luau` -- senjata ditampilkan sebagai model
+  3D berputar, dirakit dari `WeaponVisuals.luau` (data yang sama yang dipakai
+  server untuk senjata di tangan pemain). Tidak ada model yang perlu diunggah,
+  dan senjata di menu dijamin sama bentuknya dengan di arena.
+- `MenuController` -- pemilik satu ScreenGui, satu panggung berskala
+  (`UIScale`, desain 1280x720), daftar layar, dan `go()`. Layar Room DIKUNCI
+  lewat `lock("room")`: pemain di dalam room tidak bisa membuka Loadout, karena
+  senjata yang diganti setelah room berangkat tidak ikut ke arena.
+- `RoomController` -- Join Room (daftar + filter + cari host + password modal),
+  Create Room (mode, akses, ringkasan, senjata), layar Room (4 slot pemain).
+- `LobbyController` -- layar Loadout: tiga kartu 3D + panel detail.
+- `SettingsController` + `src/shared/Modules/Settings.luau` + remote
+  `SetSettings` + field `settings` di `PlayerData`.
+- `LeaderboardController` -- jadi modal.
+- `MenuCameraController` -- latar menu adalah ARENA SUNGGUHAN: place lobby
+  sekarang memanggil `ArenaBuilder.build()` dan `SceneryService.build()` (dua
+  modul itu pindah ke `src/servercommon`), kamera berpindah di antara empat
+  sudut yang dihitung dari kotak pembatas arena, dengan `BlurEffect` 18.
+
+**Harga yang disadari:** place lobby tidak lagi kosong. Dia membangun 335 tile
+dan ratusan objek latar saat boot, jadi waktu muatnya tidak lagi nol. Itu
+pertukaran yang diminta, bukan sisa copy-paste.
+
+**Tiga tempat mockup TIDAK diikuti, dan alasannya:**
+
+1. **Tombol Siap tetap ada di layar Room** walaupun mockup tidak punya.
+   `RoomRules.canStart` mensyaratkan semua anggota menandai dirinya siap, dan
+   host tidak dikecualikan. Tanpa tombol itu, Berangkat tidak pernah bisa
+   ditekan.
+2. **Tidak ada tombol Upgrade di Loadout.** Upgrade senjata hidup di dalam
+   match dan dibayar cash match (`MatchUpgradeRules`). Versi panel sebelumnya
+   menggambar tombol "Upgrade <harga>" yang penangan kliknya dimulai dengan
+   `if ProfileStore.owns(weaponId) then return` -- tombol yang terlihat hidup
+   dan tidak melakukan apa pun. Itu ikut hilang.
+3. **Leaderboard tetap dua tab**, bukan satu daftar gabungan: server menyimpan
+   papan per tingkat kesulitan, dan wave 20 di Hard bukan pencapaian yang sama
+   dengan wave 20 di Normal.
+
+**Yang belum ada dari mockup:** tab Settings "Kontrol" (rebind tombol) dan
+"Tampilan" (angka damage, info wave). Keduanya milik place ARENA -- rebind
+dibaca `InputController`, dua sisanya HUD -- jadi keduanya pekerjaan
+tersendiri, bukan dua tab tambahan.
+
+**Audio: game ini belum punya satu pun suara.** Tidak ada `Instance.new("Sound")`
+di seluruh `src/`. Tiga slider audio menyetel dua SoundGroup
+(`SoundVolumes.luau`) yang sudah siap dipakai, dan layarnya mengatakan itu apa
+adanya ke pemain. Setelan kualitas efek dan guncangan kamera DIPAKAI sekarang:
+`CameraController.shake` menolak kalau guncangan dimatikan, dan `FxController`
+memotong jumlah pecahan serta jatah efek per detik sesuai kualitas.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

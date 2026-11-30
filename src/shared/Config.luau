@@ -2,6 +2,7 @@
 -- Config.luau — konstanta yang dipakai server & client.
 -- Aman dibaca client, jadi JANGAN taruh rahasia apapun di sini.
 
+local Settings = require("./Modules/Settings")
 local Types = require("./Modules/Types")
 
 local Config = {}
@@ -152,6 +153,15 @@ Config.DEFAULT_DATA = {
 		matchesPlayed = 0,
 		wins = 0,
 	},
+
+	-- Pengaturan audio dan efek.
+	--
+	-- Nilainya DISALIN dari `Settings.DEFAULTS` di `Settings.luau`, bukan
+	-- ditulis ulang di sini -- supaya mengubah default volume tidak perlu
+	-- diingat di dua tempat. Yang menuliskannya ke data pemain lama
+	-- `DataSchema.reconcile`, yang mengisi field yang belum ada tanpa menimpa
+	-- yang sudah ada.
+	settings = Settings.DEFAULTS,
 } :: Types.PlayerData
 
 -- Alias supaya kode lama yang memakai `Config.PlayerData` tetap jalan.

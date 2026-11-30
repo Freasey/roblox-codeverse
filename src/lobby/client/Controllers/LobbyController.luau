@@ -1,6 +1,6 @@
 --!strict
--- LobbyController.luau — panel LOADOUT: pilih senjata yang dipakai, upgrade,
--- beli, craft, dan panel pemilihan alur upgrade.
+-- LobbyController.luau — layar LOADOUT: tiga senjata sebagai kartu 3D, satu
+-- panel detail, dan dua aksi (pakai, dapatkan).
 --
 -- Tiga hal yang dulu ada di panel ini SUDAH PINDAH ke `RoomController`, dan
 -- bukan karena kerapian tata letak: ketiganya milik room, bukan milik pemain.
@@ -12,435 +12,592 @@
 --     semua pemain di server, melainkan semua anggota room.
 --
 -- Yang tersisa di sini murni milik satu pemain dan tidak dipengaruhi siapa pun:
--- senjata mana yang dia pakai, dan progres permanennya.
+-- senjata mana yang dia pakai, dan senjata mana yang sudah dia miliki.
 --
--- Soal panel pemilihan alur: upgrade ke level `Balance.PATH_BRANCH_LEVEL`
--- mengunci satu dari tiga alur SELAMANYA, jadi tombol Upgrade di baris senjata
--- tidak mengirim apa pun di level itu — dia membuka panel yang menampilkan
--- ketiga alur sekaligus beserta ketiga tingkatnya, lalu tiap alur punya tombol
--- konfirmasinya sendiri. Ketiganya ditampilkan berjajar dan bukan satu per satu
--- karena itu syarat rancangan (ARENA_REDESIGN.md bagian 3, "Satu syarat UI yang
--- bukan opsional"): pilihan permanen yang diambil tanpa melihat dua alur lain
--- bukan keputusan, dan pemain yang merasa terjebak di level 10 berhenti main.
+-- KENAPA TIDAK ADA TOMBOL UPGRADE DI SINI
 --
--- Kapan panel itu muncul diputuskan `ProgressionRules.pathChoiceRequired`, bukan
--- oleh perbandingan level yang ditulis di file ini. Fungsi itu juga yang dipakai
--- server untuk MENOLAK upgrade tanpa pilihan alur, jadi panel yang muncul dan
--- penolakan yang menagihnya tidak bisa bergeser ke level yang berbeda.
+-- Mockup menu menggambar tombol "Upgrade 50 koin" di panel detail, dan
+-- catatannya sendiri menandai itu sebagai hal yang belum diputuskan. Yang
+-- berlaku di game ini: upgrade senjata hidup DI DALAM match, dibayar cash
+-- match, dan dimulai ulang tiap match (`MatchUpgradeRules`). Tidak ada level
+-- senjata permanen yang bisa dinaikkan dari lobby.
 --
--- Semua tombol di sini cuma mengirim NIAT (`SetReady`, `SelectLoadout`,
--- `UpgradeWeapon`, `BuyWeapon`, `CraftWeapon`) dengan id saja. Harga, syarat,
--- dan hasilnya diputuskan server (bagian 1.2). Yang ditampilkan di sini dibaca
--- dari modul shared yang sama dengan server (`Weapons`, `Difficulties`,
--- `Balance`, `ProgressionRules`) plus cache data pemain di `ProfileStore`.
+-- Versi panel ini sebelumnya menggambar tombol "Upgrade <harga>" yang
+-- menghitung harganya dengan benar, lengkap dengan "Pilih alur" dan "Level
+-- maks" -- tapi penangan kliknya dimulai dengan `if ProfileStore.owns(weaponId)
+-- then return`. Jadi tombolnya terlihat hidup, harganya masuk akal, dan
+-- menekannya tidak melakukan apa pun. Yang dibangun di sini tidak punya tombol
+-- itu sama sekali, dan kalimat "upgrade-nya di dalam match" berdiri di tempat
+-- yang dulu ditempatinya -- karena pertanyaan "di mana saya menaikkan senjata"
+-- harus punya jawaban, dan jawabannya bukan tombol yang diam.
+--
+-- Semua tombol di sini cuma mengirim NIAT (`SetRoomLoadout`, `BuyWeapon`,
+-- `CraftWeapon`) dengan id saja. Harga, syarat, dan hasilnya diputuskan server
+-- (bagian 1.2). Yang ditampilkan di sini dibaca dari modul shared yang sama
+-- dengan server (`Weapons`, `Balance`, `ProgressionRules`) plus cache data
+-- pemain di `ProfileStore`.
 --
 -- Kalau cache itu ketinggalan, yang terjadi paling buruk adalah tombol
 -- terlihat aktif lalu aksinya ditolak server dengan alasan yang jelas lewat
--- `ActionResult` — bukan progres yang salah.
+-- `ActionResult` -- bukan progres yang salah.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Balance = require(Shared.Modules.Balance)
 local Config = require(Shared.Config)
 local ProgressionRules = require(Shared.Modules.ProgressionRules)
+local Types = require(Shared.Modules.Types)
 local Remotes = require(Shared.Remotes)
 local Weapons = require(Shared.Modules.Weapons)
 
-local ProfileStore = require(script.Parent.Parent.Common.ProfileStore)
-local UiKit = require(script.Parent.Parent.Common.UiKit)
+local Common = script.Parent.Parent.Common
+local Icons = require(Common.Icons)
+local MenuKit = require(Common.MenuKit)
+local ProfileStore = require(Common.ProfileStore)
+local WeaponViewport = require(Common.WeaponViewport)
+
+local MenuController = require(script.Parent.MenuController)
 
 local LobbyController = {}
 
-local localPlayer = Players.LocalPlayer
-
-local PANEL_WIDTH = 340
-local ROW_HEIGHT = 66
-
--- Tinggi panel DIHITUNG dari isinya, bukan ditebak. Versi sebelumnya memakai
--- `150 + jumlahSenjata * ROW_HEIGHT` untuk tingginya lalu menaruh baris
--- petunjuk di `height - 56`, dan dua angka itu tidak pernah dihubungkan satu
--- sama lain. Dengan tiga senjata hasilnya bertabrakan: baris senjata terakhir
--- berakhir di y=310 sementara petunjuknya mulai di y=292, jadi teks petunjuk
--- menindih tombol Pakai dan Craft milik senjata ketiga.
---
--- Sekarang tiap bagian menyumbang tingginya sendiri dan posisinya diturunkan
--- dari bagian di atasnya, jadi menambah senjata keempat menggeser semuanya
--- alih-alih menumpuknya.
--- Turun dari 120 ke 72: bagian "Tingkat kesulitan" yang dulu menempati
--- y=52..96 sudah tidak ada di panel ini.
-local ROWS_TOP = 72
-local HINT_HEIGHT = 26
-local SECTION_GAP = 6
-local PANEL_PAD = 12
+local CONTENT_WIDTH = 1180
+local CONTENT_TOP = 70
+local CONTENT_HEIGHT = 600
+local DETAIL_WIDTH = 380
+local PANEL_GAP = 18
+local MAIN_WIDTH = CONTENT_WIDTH - DETAIL_WIDTH - PANEL_GAP
 
 -- Urutan tampil dipatok di sini, bukan dari iterasi tabel: urutan iterasi
--- tabel Luau tidak dijamin, jadi tanpa daftar ini susunan tombol bisa berbeda
+-- tabel Luau tidak dijamin, jadi tanpa daftar ini susunan kartu bisa berbeda
 -- tiap kali client dibuka.
 local WEAPON_ORDER = { "weapon_starter", "weapon_ranged", "weapon_boss_a" }
 
-type WeaponRow = {
-	root: Frame,
-	title: TextLabel,
-	detail: TextLabel,
-	action: TextButton,
-	equip: TextButton,
+local CARD_WIDTH = (MAIN_WIDTH - 48 - 28) // 3
+local CARD_HEIGHT = 232
+
+-- Batas atas batang statistik. Dipakai HANYA untuk panjang batang, tidak
+-- pernah untuk angka yang ditampilkan -- angkanya datang dari `Balance`.
+-- Dipisah supaya menyeimbangkan damage tidak diam-diam membuat batangnya
+-- meluber keluar panel.
+local DAMAGE_SCALE = 50
+local RANGE_SCALE = 120
+
+-- Warna khas tiap senjata, dipakai untuk garis bawah kartu dan cahaya di
+-- belakangnya. Murni presentasi: tidak ada satu pun angka balancing di sini.
+local WEAPON_TINT: { [string]: Color3 } = {
+	weapon_starter = MenuKit.CYAN,
+	weapon_ranged = MenuKit.BLUE_HOVER,
+	weapon_boss_a = MenuKit.PINK,
 }
 
--- Satu kartu alur di panel pemilihan. Kartunya dibuat sekali di `build()` dan
--- dipakai ulang untuk senjata mana pun, jadi `pathId` BUKAN konstanta kartu: dia
--- diisi `renderPathPanel` tiap kali panel dibuka. Tombol konfirmasi membaca
--- field ini saat diklik, bukan menangkap id saat kartunya dibuat.
-type PathCard = {
-	root: Frame,
-	name: TextLabel,
-	theme: TextLabel,
-	tiers: { TextLabel },
-	confirm: TextButton,
-	pathId: string?,
+-- Kalimat yang menjelaskan peran tiap senjata. Teks presentasi, jadi dia
+-- tinggal di controller dan bukan di `Weapons.luau` -- modul itu dibaca server
+-- juga, dan server tidak punya urusan dengan kalimat pemasaran.
+local WEAPON_BLURB: { [string]: string } = {
+	weapon_starter = "Senjata jarak dekat. Pukulan kuat untuk monster yang sudah masuk alur kamu.",
+	weapon_ranged = "Tembakan cepat jarak jauh. Damage kecil tapi aman dari kejauhan.",
+	weapon_boss_a = "Lemparan jarak jauh dengan damage terbesar. Cocok untuk gerombolan monster.",
 }
 
--- Aksi yang balasannya milik panel ini. `ActionResult` dipakai bersama panel
--- toko (ShopService mengirim `BuyShopItem` lewat remote yang sama), jadi tanpa
--- daftar ini panel lobby ikut menampilkan penolakan pembelian toko — di state
--- yang panelnya sendiri sudah disembunyikan.
+-- Aksi yang balasannya milik layar ini. `ActionResult` dipakai bersama layar
+-- room, jadi tanpa daftar ini penolakan "Room sudah penuh" ikut muncul di
+-- sini.
 local OWN_ACTIONS: { [string]: true } = {
 	SetRoomLoadout = true,
-	UpgradeWeapon = true,
 	BuyWeapon = true,
 	CraftWeapon = true,
 }
 
--- Balasan `ActionResult` terakhir, ditahan di baris petunjuk selama beberapa
--- detik. Perlu penanda waktu, bukan sekadar ditulis sekali: `MatchState`
--- dikirim server tiap 0.2 detik dan tiap paketnya memanggil render(), yang
--- menulis ulang baris petunjuk — tanpa penahan ini pesannya hilang sebelum
--- pemain selesai membacanya.
-local NOTICE_SECONDS = 4
-local noticeText: string? = nil
-local noticeOk = false
-local noticeUntil = 0
+type WeaponCard = {
+	root: TextButton,
+	stroke: UIStroke,
+	view: WeaponViewport.Handle,
+	name: TextLabel,
+	detail: TextLabel,
+	equipped: TextLabel,
+}
 
-local gui: ScreenGui? = nil
-local panel: Frame? = nil
-local hintLabel: TextLabel? = nil
-local statusLabel: TextLabel? = nil
-local weaponRows: { [string]: WeaponRow } = {}
+type StatRow = {
+	value: TextLabel,
+	bar: MenuKit.Bar,
+}
 
 local started = false
 
--- Jumlah kartu dan jumlah baris tingkat yang harus DIBUAT, diambil dari seluruh
--- definisi senjata yang ditampilkan panel ini.
---
--- Dihitung, bukan dipatok "3 dan 3", walau ketiga senjata di `Weapons.luau`
--- sekarang memang 3 alur dengan 3 tingkat. Kartunya dibuat sekali lalu dipakai
--- ulang, jadi angka yang dipatok akan DIAM-DIAM memotong alur keempat atau
--- tingkat keempat yang ditambahkan nanti -- dan alur yang tidak pernah terlihat
--- adalah alur yang tidak pernah dipilih, tanpa satu pun error yang menunjukkan
--- kenapa. Senjata dengan alur lebih SEDIKIT diurus `renderPathPanel`, yang
--- menyembunyikan kartu sisanya.
-local function build()
-	if gui ~= nil then
-		return
-	end
+local cards: { [string]: WeaponCard } = {}
+local detailView: WeaponViewport.Handle? = nil
+local detailName: TextLabel? = nil
+local detailBlurb: TextLabel? = nil
+local statDamage: StatRow? = nil
+local statRange: StatRow? = nil
+local statPaths: StatRow? = nil
+local equipButton: MenuKit.Button? = nil
+local actionButton: MenuKit.Button? = nil
+local detailNote: TextLabel? = nil
 
-	local screen = UiKit.screenGui("CodeVerseLobby", 20)
+-- Senjata yang sedang DILIHAT, belum tentu yang dipakai. Dua hal yang berbeda,
+-- dan memisahkannya yang membuat pemain bisa membaca stat senjata yang belum
+-- dia miliki sebelum memutuskan membelinya.
+local viewing = "weapon_starter"
 
-	-- `ROW_HEIGHT` sudah memuat jarak 8px antar baris, jadi dasar baris terakhir
-	-- adalah tempat petunjuk boleh mulai.
-	local hintTop = ROWS_TOP + #WEAPON_ORDER * ROW_HEIGHT
-	local height = hintTop + HINT_HEIGHT + SECTION_GAP + PANEL_PAD
-	local frame = UiKit.panel(
-		screen,
-		"Panel",
-		UDim2.new(0, 16, 0.5, -height // 2),
-		UDim2.fromOffset(PANEL_WIDTH, height)
-	)
-
-	local title =
-		UiKit.label(frame, "Title", UDim2.fromOffset(14, 10), UDim2.fromOffset(312, 20), "Loadout")
-	title.Font = Enum.Font.GothamBold
-
-	local status =
-		UiKit.label(frame, "Status", UDim2.fromOffset(14, 30), UDim2.fromOffset(312, 18), "")
-	status.TextSize = 13
-	status.TextColor3 = UiKit.COLOR_WARN
-
-	-- Senjata ---------------------------------------------------------------
-	local weaponTitle = UiKit.label(
-		frame,
-		"WeaponTitle",
-		UDim2.fromOffset(14, 52),
-		UDim2.fromOffset(312, 16),
-		"Senjata"
-	)
-	weaponTitle.TextSize = 12
-	weaponTitle.TextColor3 = UiKit.COLOR_MUTED
-
-	for index, weaponId in WEAPON_ORDER do
-		local def = Weapons[weaponId]
-		if def == nil then
-			continue
-		end
-
-		local row = UiKit.panel(
-			frame,
-			weaponId,
-			UDim2.fromOffset(14, ROWS_TOP + (index - 1) * ROW_HEIGHT),
-			UDim2.fromOffset(312, ROW_HEIGHT - 8)
-		)
-		row.BackgroundColor3 = Color3.fromRGB(26, 29, 36)
-
-		local rowTitle =
-			UiKit.label(row, "Title", UDim2.fromOffset(10, 4), UDim2.fromOffset(292, 16), def.name)
-		rowTitle.Font = Enum.Font.GothamBold
-		rowTitle.TextSize = 13
-
-		local detail =
-			UiKit.label(row, "Detail", UDim2.fromOffset(10, 20), UDim2.fromOffset(292, 14), "")
-		detail.TextSize = 11
-		detail.TextColor3 = UiKit.COLOR_MUTED
-
-		local equip =
-			UiKit.button(row, "Equip", UDim2.fromOffset(10, 36), UDim2.fromOffset(140, 20), "Pakai")
-		equip.TextSize = 12
-		equip.Activated:Connect(function()
-			if not equip.Active then
-				return
-			end
-			-- Satu argumen sekarang, bukan dua. Kesulitan tidak lagi ikut
-			-- dikirim di sini karena bukan pemain ini yang menentukannya --
-			-- host room yang menentukannya, sekali, untuk semua anggotanya.
-			Remotes.Events.SetRoomLoadout:FireServer(weaponId)
-		end)
-
-		local action =
-			UiKit.button(row, "Action", UDim2.fromOffset(158, 36), UDim2.fromOffset(144, 20), "")
-		action.TextSize = 12
-		action.Activated:Connect(function()
-			if not action.Active then
-				return
-			end
-			-- Satu tombol, tiga aksi: remote mana yang dikirim ditentukan
-			-- status senjata dan `acquire.method`-nya, bukan oleh teks tombol.
-			-- Senjata yang sudah dimiliki tidak punya aksi apa pun di lobby.
-			-- Upgrade pindah ke dalam match dan dibayar cash, jadi tombol ini
-			-- cuma untuk MENDAPATKAN senjata yang belum dimiliki.
-			if ProfileStore.owns(weaponId) then
-				return
-			elseif def.acquire.method == "buy" then
-				Remotes.Events.BuyWeapon:FireServer(weaponId)
-			elseif def.acquire.method == "craft" then
-				Remotes.Events.CraftWeapon:FireServer(weaponId)
-			end
-		end)
-
-		weaponRows[weaponId] = {
-			root = row,
-			title = rowTitle,
-			detail = detail,
-			action = action,
-			equip = equip,
-		}
-	end
-
-	-- Petunjuk ---------------------------------------------------------------
-	local hint = UiKit.label(
-		frame,
-		"Hint",
-		UDim2.fromOffset(14, hintTop),
-		UDim2.fromOffset(312, HINT_HEIGHT),
-		""
-	)
-	hint.TextSize = 12
-	hint.TextWrapped = true
-	hint.TextColor3 = UiKit.COLOR_MUTED
-
-	screen.Parent = localPlayer:WaitForChild("PlayerGui")
-
-	gui = screen
-	panel = frame
-	hintLabel = hint
-	statusLabel = status
+local function weaponLevelOne(def: Types.WeaponDef): number
+	local stats = Balance.weaponStats(def, { level = 1, path = "none" })
+	return math.floor(stats.damage + 0.5)
 end
 
-local function describeWeapon(weaponId: string): string
+-- --------------------------------------------------------------------------
+-- Menggambar
+-- --------------------------------------------------------------------------
+
+local function acquireText(weaponId: string): string
 	local def = Weapons[weaponId]
 	if def == nil then
 		return ""
 	end
-
-	local level = ProfileStore.getWeaponLevel(weaponId)
-	if level == nil then
-		-- Belum dimiliki: yang relevan adalah cara mendapatkannya.
-		if def.acquire.method == "buy" then
-			return string.format("Belum dimiliki — %d koin", def.acquire.coinCost or 0)
-		end
-		if def.acquire.method == "craft" then
-			local parts: { string } = {}
-			local needed: { [string]: number } = def.acquire.materials or {}
-			for materialId, amount in needed do
-				table.insert(
-					parts,
-					string.format(
-						"%s %d/%d",
-						materialId,
-						ProfileStore.getMaterial(materialId),
-						amount
-					)
-				)
-			end
-			table.sort(parts)
-			return "Belum dimiliki — craft: " .. table.concat(parts, ", ")
-		end
-		return "Belum dimiliki"
+	if def.acquire.method == "buy" then
+		return string.format("Belum dimiliki · %d koin", def.acquire.coinCost or 0)
 	end
-
-	-- Stat DASAR, level 1 tanpa alur, dan itu memang yang benar di lobby:
-	-- upgrade senjata hidup di dalam match dan dimulai ulang tiap match, jadi
-	-- tidak ada level permanen yang bisa ditampilkan di sini. Menulis level
-	-- dari `data.weapons` akan selalu berbunyi "Level 1/10" selamanya --
-	-- angka yang tidak pernah bergerak, yang terbaca sebagai progres yang
-	-- rusak.
-	local stats = Balance.weaponStats(def, { level = 1, path = "none" })
-	local pathText = string.format(" · %d alur", #def.paths)
-
-	return string.format(
-		"damage %d · %s%s",
-		math.floor(stats.damage + 0.5),
-		if def.kind == "melee" then "jarak dekat" else "jarak jauh",
-		pathText
-	)
+	if def.acquire.method == "craft" then
+		local parts: { string } = {}
+		local needed: { [string]: number } = def.acquire.materials or {}
+		for materialId, amount in needed do
+			table.insert(
+				parts,
+				string.format("%s %d/%d", materialId, ProfileStore.getMaterial(materialId), amount)
+			)
+		end
+		-- Diurutkan supaya daftar materialnya tidak bertukar tempat tiap kali
+		-- layar digambar ulang: urutan iterasi tabel Luau tidak dijamin.
+		table.sort(parts)
+		return "Craft: " .. table.concat(parts, ", ")
+	end
+	return "Belum dimiliki"
 end
 
 local function render()
-	local frame = panel
-	local hint = hintLabel
-	local status = statusLabel
-	if frame == nil or hint == nil or status == nil then
+	local name = detailName
+	local blurb = detailBlurb
+	local damage = statDamage
+	local range = statRange
+	local paths = statPaths
+	local equip = equipButton
+	local action = actionButton
+	local note = detailNote
+	if
+		name == nil
+		or blurb == nil
+		or damage == nil
+		or range == nil
+		or paths == nil
+		or equip == nil
+		or action == nil
+		or note == nil
+	then
 		return
 	end
-
-	-- `stateName` dulu dibaca dari `MatchStore`. Di place ini tidak ada match,
-	-- jadi state yang dilaporkan ke `ProgressionRules` selalu `ALLOWED_STATE`
-	-- -- konstanta milik modul itu sendiri, bukan literal "Lobby" yang ditulis
-	-- ulang di sini. Dua alasan memakai konstantanya:
-	--
-	--   * kalau namanya berubah, panel ini ikut berubah tanpa disentuh, dan
-	--   * membandingkan `stateName` dengan literal akan membuat Luau
-	--     menyempitkan tipenya untuk SELURUH sisa fungsi -- jebakan yang
-	--     sudah pernah memakan versi sebelumnya dari fungsi ini.
-	--
-	-- Gerbang `canSelect` dan `inCountdown` yang dulu ada di sini hilang
-	-- seluruhnya: tidak ada fase apa pun di place ini yang mengunci loadout.
-	local stateName = ProgressionRules.ALLOWED_STATE
 
 	local data = ProfileStore.get()
-	if data == nil then
-		status.Text = "Memuat data..."
-		return
+
+	-- Dua daftar kepemilikan, dan bedanya penting. `equippable` lewat
+	-- `ProgressionRules.ownedWeapons`, pintu yang sama yang dipakai server
+	-- untuk menerima `SetRoomLoadout` -- jadi tombol Pakai hidup tepat kalau
+	-- server akan menerimanya, termasuk saat `Config.DEV_ALL_WEAPONS` hidup.
+	-- Baris beli/craft di bawah tetap memakai `ProfileStore.owns`, yang
+	-- membaca `data.weapons` sungguhan: kalau dia ikut flag dev, senjata yang
+	-- belum dibeli akan menampilkan "sudah dimiliki" alih-alih tombol Beli
+	-- yang benar.
+	local equippable: { [string]: Types.WeaponSave } = {}
+	if data ~= nil then
+		equippable = ProgressionRules.ownedWeapons(data, Weapons, Config.DEV_ALL_WEAPONS)
 	end
 
-	status.Text = string.format("Level %d · %d koin", data.level, data.coins)
-
-	-- Senjata.
-	--
-	-- Dua daftar kepemilikan, dan bedanya penting. `equippable` lewat
-	-- `ProgressionRules.ownedWeapons`, pintu yang sama yang dipakai server untuk
-	-- menerima `SelectLoadout` -- jadi tombol Equip hidup tepat kalau server
-	-- akan menerimanya, termasuk saat `Config.DEV_ALL_WEAPONS` hidup. Baris
-	-- beli/craft/upgrade di bawah tetap memakai `ProfileStore.owns`, yang
-	-- membaca `data.weapons` sungguhan: kalau dia ikut flag dev, senjata yang
-	-- belum dibeli akan menampilkan tombol "Upgrade" yang pasti ditolak server
-	-- alih-alih tombol "Beli" yang benar.
-	local equippable = ProgressionRules.ownedWeapons(data, Weapons, Config.DEV_ALL_WEAPONS)
-
-	for weaponId, row in weaponRows do
+	for weaponId, card in cards do
 		local def = Weapons[weaponId]
 		if def == nil then
 			continue
 		end
+		local isEquipped = data ~= nil and data.equippedWeapon == weaponId
+		local selected = viewing == weaponId
 
-		row.detail.Text = describeWeapon(weaponId)
-
-		local owned = ProfileStore.owns(weaponId)
-		local equipped = data.equippedWeapon == weaponId
-		row.title.Text = if equipped then def.name .. " (dipakai)" else def.name
-		row.title.TextColor3 = if equipped then UiKit.COLOR_ACCENT else UiKit.COLOR_TEXT
-		-- Gerbang `canSelect` yang dulu ikut di sini dibuang: senjata boleh
-		-- diganti kapan saja selama pemain masih di place lobby, termasuk
-		-- sambil menunggu teman di dalam room. Yang mengunci loadout sekarang
-		-- keberangkatan itu sendiri -- sesudah teleport tidak ada remote mana
-		-- pun di place arena yang bisa menggantinya.
-		UiKit.setButtonEnabled(row.equip, equippable[weaponId] ~= nil and not equipped)
-
-		-- Upgrade, beli, dan craft sekarang SELALU boleh di place ini: tidak
-		-- ada fase apa pun yang bisa menguncinya, karena tidak ada match.
-		local context: ProgressionRules.Context = { state = stateName, data = data }
-		if owned then
-			local level = ProfileStore.getWeaponLevel(weaponId) or 1
-			local save = ProfileStore.getWeaponSave(weaponId)
-			local price = Balance.upgradePrice(level)
-			-- Level maks diperiksa PALING DULU. `pathChoiceRequired` juga benar
-			-- untuk save level 10 yang `path`-nya masih "none" -- data dari
-			-- sebelum fitur ini ada -- dan senjata yang tidak bisa naik level
-			-- lagi tidak boleh menawarkan panel pemilihan yang tombol
-			-- konfirmasinya pasti ditolak `canUpgrade`.
-			if level >= def.maxLevel then
-				row.action.Text = "Level maks"
-				UiKit.setButtonEnabled(row.action, false)
-			elseif save ~= nil and ProgressionRules.pathChoiceRequired(save) then
-				-- Tombol ini MEMBUKA panel, jadi syaratnya bukan syarat upgrade:
-				-- `canUpgrade` di titik percabangan menolak selama `pathId`
-				-- belum ada, dan menolak lagi kalau koinnya kurang. Dua-duanya
-				-- akan mematikan tombol yang satu-satunya gunanya MEMBACA ketiga
-				-- alur, dan pemain yang koinnya belum cukup justru dia yang
-				-- paling perlu melihat dia menabung untuk apa.
-				--
-				-- Dibandingkan dengan `ProgressionRules.ALLOWED_STATE`, bukan
-				-- dengan literal "Lobby": literalnya akan menyempitkan tipe
-				-- `stateName` untuk sisa fungsi ini, persis jebakan yang sudah
-				-- dicatat di atas pada `inCountdown`.
-				row.action.Text = "Pilih alur"
-				UiKit.setButtonEnabled(row.action, stateName == ProgressionRules.ALLOWED_STATE)
-			else
-				row.action.Text = string.format("Upgrade %d", price)
-				UiKit.setButtonEnabled(
-					row.action,
-					(ProgressionRules.canUpgrade(def, context, price))
-				)
-			end
-		elseif def.acquire.method == "buy" then
-			row.action.Text = string.format("Beli %d", def.acquire.coinCost or 0)
-			UiKit.setButtonEnabled(row.action, (ProgressionRules.canBuy(def, context)))
-		elseif def.acquire.method == "craft" then
-			row.action.Text = "Craft"
-			UiKit.setButtonEnabled(row.action, (ProgressionRules.canCraft(def, context)))
-		else
-			row.action.Text = "—"
-			UiKit.setButtonEnabled(row.action, false)
-		end
+		card.stroke.Color = if selected then MenuKit.BLUE else Color3.fromRGB(255, 255, 255)
+		card.stroke.Transparency = if selected then 0 else 0.94
+		card.equipped.Visible = isEquipped
+		card.name.Text = def.name
+		card.detail.Text = if ProfileStore.owns(weaponId)
+			then string.format(
+				"damage %d · %s",
+				weaponLevelOne(def),
+				if def.kind == "melee" then "jarak dekat" else "jarak jauh"
+			)
+			else acquireText(weaponId)
 	end
 
-	if noticeText ~= nil and os.clock() >= noticeUntil then
-		noticeText = nil
+	local def = Weapons[viewing]
+	if def == nil then
+		return
 	end
 
-	local notice = noticeText
-	if notice ~= nil then
-		hint.Text = notice
-		hint.TextColor3 = if noticeOk then UiKit.COLOR_GOOD else UiKit.COLOR_BAD
+	local view = detailView
+	if view ~= nil then
+		WeaponViewport.setWeapon(view, viewing)
+	end
+
+	name.Text = def.name
+	blurb.Text = WEAPON_BLURB[viewing] or ""
+
+	local damageValue = weaponLevelOne(def)
+	damage.value.Text = tostring(damageValue)
+	MenuKit.setBar(damage.bar, damageValue / DAMAGE_SCALE)
+
+	range.value.Text = string.format("%d stud", def.range)
+	MenuKit.setBar(range.bar, def.range / RANGE_SCALE)
+
+	paths.value.Text = string.format("%d alur", #def.paths)
+	MenuKit.setBar(paths.bar, #def.paths / 3)
+
+	local owned = ProfileStore.owns(viewing)
+	local isEquipped = data ~= nil and data.equippedWeapon == viewing
+
+	MenuKit.setText(equip, if isEquipped then "Sedang dipakai" else "Pakai")
+	MenuKit.setEnabled(equip, equippable[viewing] ~= nil and not isEquipped)
+
+	local context: ProgressionRules.Context = {
+		state = ProgressionRules.ALLOWED_STATE,
+		data = data :: any,
+	}
+
+	if owned then
+		-- Senjata yang sudah dimiliki tidak punya aksi apa pun di lobby.
+		-- Tombolnya dimatikan DAN diberi teks yang menjelaskan kenapa, bukan
+		-- disembunyikan: tombol yang hilang membuat tata letak panel berubah
+		-- tiap kali pemain memilih senjata lain.
+		MenuKit.setText(action, "Sudah dimiliki")
+		MenuKit.setEnabled(action, false)
+	elseif data == nil then
+		MenuKit.setText(action, "Memuat data...")
+		MenuKit.setEnabled(action, false)
+	elseif def.acquire.method == "buy" then
+		MenuKit.setText(action, string.format("Beli %d koin", def.acquire.coinCost or 0))
+		MenuKit.setEnabled(action, (ProgressionRules.canBuy(def, context)))
+	elseif def.acquire.method == "craft" then
+		MenuKit.setText(action, "Craft")
+		MenuKit.setEnabled(action, (ProgressionRules.canCraft(def, context)))
 	else
-		hint.TextColor3 = UiKit.COLOR_MUTED
-		-- Satu kalimat saja sekarang, karena tidak ada lagi state yang bisa
-		-- membedakannya. Yang perlu diketahui pemain di panel ini cuma: apa
-		-- yang dia pilih di sini ikut dia ke arena, dan setelah berangkat
-		-- tidak bisa diganti.
-		hint.Text = "Senjata yang dipakai ikut ke arena dan terkunci "
-			.. "setelah berangkat. Upgrade-nya di dalam match, tiap jeda wave."
+		MenuKit.setText(action, "Tidak tersedia")
+		MenuKit.setEnabled(action, false)
 	end
+
+	note.Text = if owned
+		then "Upgrade senjata ini dilakukan di dalam match, tiap jeda wave."
+		else acquireText(viewing)
 end
+
+-- --------------------------------------------------------------------------
+-- Membangun
+-- --------------------------------------------------------------------------
+
+local function buildCard(parent: Instance, weaponId: string, index: number)
+	local def = Weapons[weaponId]
+	if def == nil then
+		return
+	end
+	local tint = WEAPON_TINT[weaponId] or MenuKit.BLUE
+
+	local button = Instance.new("TextButton")
+	button.Name = "Card_" .. weaponId
+	button.LayoutOrder = index
+	button.Text = ""
+	button.AutoButtonColor = false
+	button.BackgroundColor3 = MenuKit.CARD
+	button.BorderSizePixel = 0
+	button.ClipsDescendants = true
+	button.Parent = parent
+	MenuKit.corner(button, MenuKit.R_LG)
+	local stroke = MenuKit.stroke(button, 0.94)
+	stroke.Thickness = 2
+
+	local glow = MenuKit.glow(button, "Glow", tint)
+	glow.AnchorPoint = Vector2.new(0.5, 0)
+	glow.Position = UDim2.new(0.5, 0, 0, -20)
+	glow.Size = UDim2.fromOffset(160, 170)
+
+	-- Garis tipis berwarna di dasar kartu. Satu-satunya penanda yang
+	-- membedakan ketiga senjata saat dilihat dari jauh, dan dia memakai warna
+	-- yang sama dengan cahaya di belakangnya supaya kartunya terbaca sebagai
+	-- satu benda.
+	local underline = Instance.new("Frame")
+	underline.Name = "Underline"
+	underline.AnchorPoint = Vector2.new(0, 1)
+	underline.Position = UDim2.fromScale(0, 1)
+	underline.Size = UDim2.new(1, 0, 0, 3)
+	underline.BackgroundColor3 = tint
+	underline.BorderSizePixel = 0
+	underline.ZIndex = 3
+	underline.Parent = button
+
+	local viewHolder = Instance.new("Frame")
+	viewHolder.Name = "View"
+	viewHolder.BackgroundTransparency = 1
+	viewHolder.AnchorPoint = Vector2.new(0.5, 0)
+	viewHolder.Position = UDim2.new(0.5, 0, 0, 18)
+	viewHolder.Size = UDim2.fromOffset(96, 96)
+	viewHolder.ZIndex = 2
+	viewHolder.Parent = button
+	local view = WeaponViewport.new(viewHolder, 96)
+
+	local equipped = MenuKit.badge(button, "Equipped", "DIPAKAI", "neutral")
+	equipped.BackgroundColor3 = MenuKit.GREEN
+	equipped.TextColor3 = Color3.fromRGB(6, 48, 27)
+	equipped.BackgroundTransparency = 0
+	equipped.AnchorPoint = Vector2.new(1, 0)
+	equipped.Position = UDim2.new(1, -10, 0, 10)
+	equipped.Visible = false
+	equipped.ZIndex = 3
+
+	local name = MenuKit.body(button, "Name", def.name)
+	name.AnchorPoint = Vector2.new(0.5, 1)
+	name.Position = UDim2.new(0.5, 0, 1, -48)
+	name.Size = UDim2.new(1, -16, 0, 20)
+	name.Font = Enum.Font.GothamBold
+	name.TextSize = 15
+	name.TextXAlignment = Enum.TextXAlignment.Center
+	name.ZIndex = 2
+
+	local detail = MenuKit.sub(button, "Detail", "")
+	detail.AnchorPoint = Vector2.new(0.5, 1)
+	detail.Position = UDim2.new(0.5, 0, 1, -12)
+	detail.Size = UDim2.new(1, -20, 0, 34)
+	detail.TextSize = 12
+	detail.TextXAlignment = Enum.TextXAlignment.Center
+	detail.ZIndex = 2
+
+	button.Activated:Connect(function()
+		viewing = weaponId
+		render()
+	end)
+
+	cards[weaponId] = {
+		root = button,
+		stroke = stroke,
+		view = view,
+		name = name,
+		detail = detail,
+		equipped = equipped,
+	}
+end
+
+local function buildStat(parent: Instance, title: string, top: number): StatRow
+	local row = Instance.new("Frame")
+	row.Name = "Stat_" .. title
+	row.BackgroundTransparency = 1
+	row.Position = UDim2.fromOffset(0, top)
+	row.Size = UDim2.new(1, 0, 0, 34)
+	row.Parent = parent
+
+	local label = MenuKit.label(row, "Name", title)
+	label.Size = UDim2.new(0.5, 0, 0, 18)
+	label.TextSize = 13
+
+	local value = MenuKit.body(row, "Value", "")
+	value.AnchorPoint = Vector2.new(1, 0)
+	value.Position = UDim2.fromScale(1, 0)
+	value.Size = UDim2.new(0.5, 0, 0, 18)
+	value.Font = Enum.Font.GothamBold
+	value.TextSize = 13
+	value.TextXAlignment = Enum.TextXAlignment.Right
+
+	local bar = MenuKit.bar(row, "Bar")
+	bar.root.Position = UDim2.fromOffset(0, 24)
+
+	return { value = value, bar = bar }
+end
+
+local function buildLoadout(stage: Frame)
+	local screen = Instance.new("Frame")
+	screen.Name = "Loadout"
+	screen.BackgroundTransparency = 1
+	screen.Size = UDim2.fromScale(1, 1)
+	screen.Parent = stage
+
+	local main = MenuKit.panel(screen, "Main")
+	main.AnchorPoint = Vector2.new(0.5, 0)
+	main.Position = UDim2.new(0.5, -(DETAIL_WIDTH + PANEL_GAP) // 2, 0, CONTENT_TOP)
+	main.Size = UDim2.fromOffset(MAIN_WIDTH, CONTENT_HEIGHT)
+	MenuKit.padding(main, 24)
+
+	-- Jejak kembali. Dibangun langsung di sini, bukan lewat helper bersama di
+	-- RoomController: dua controller yang saling meminta satu helper kecil
+	-- akan jadi require berputar, dan satu baris tombol tidak sebanding dengan
+	-- modul ketiga.
+	local back = Instance.new("TextButton")
+	back.Name = "Back"
+	back.Text = ""
+	back.AutoButtonColor = false
+	back.BackgroundColor3 = MenuKit.CARD
+	back.BorderSizePixel = 0
+	back.Size = UDim2.fromOffset(36, 36)
+	back.Parent = main
+	MenuKit.corner(back, 10)
+	local backIcon = Icons.slot(back, "back", 18)
+	backIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	backIcon.Position = UDim2.fromScale(0.5, 0.5)
+	back.Activated:Connect(function()
+		MenuController.go("home")
+	end)
+
+	local crumb = MenuKit.body(main, "Crumb", "Menu  >  Loadout")
+	crumb.Position = UDim2.fromOffset(48, 0)
+	crumb.Size = UDim2.new(1, -48, 0, 36)
+	crumb.TextColor3 = MenuKit.MUTED
+	crumb.TextSize = 14
+
+	local heading = MenuKit.heading(main, "Heading", "Senjata")
+	heading.Position = UDim2.fromOffset(0, 52)
+	heading.Size = UDim2.new(1, 0, 0, 30)
+
+	local sub = MenuKit.sub(main, "Sub", "Pilih satu senjata untuk dibawa ke arena.")
+	sub.Position = UDim2.fromOffset(0, 84)
+	sub.Size = UDim2.new(1, 0, 0, 20)
+
+	local grid = Instance.new("Frame")
+	grid.Name = "Weapons"
+	grid.BackgroundTransparency = 1
+	grid.Position = UDim2.fromOffset(0, 118)
+	grid.Size = UDim2.new(1, 0, 0, CARD_HEIGHT)
+	grid.Parent = main
+	MenuKit.grid(grid, Vector2.new(CARD_WIDTH, CARD_HEIGHT), Vector2.new(14, 0))
+
+	for index, weaponId in WEAPON_ORDER do
+		buildCard(grid, weaponId, index)
+	end
+
+	local info = Instance.new("Frame")
+	info.Name = "Info"
+	info.AnchorPoint = Vector2.new(0, 1)
+	info.Position = UDim2.fromScale(0, 1)
+	info.Size = UDim2.new(1, 0, 0, 72)
+	info.BackgroundColor3 = MenuKit.PANEL_2
+	info.BorderSizePixel = 0
+	info.Parent = main
+	MenuKit.corner(info, MenuKit.R_MD)
+	MenuKit.padding(info, 14)
+
+	local infoText = MenuKit.sub(
+		info,
+		"Text",
+		"Senjata yang dipakai ikut ke arena dan terkunci setelah berangkat. "
+			.. "Upgrade-nya di dalam match, tiap jeda wave, dibayar cash match."
+	)
+	infoText.Size = UDim2.fromScale(1, 1)
+	infoText.TextSize = 13
+
+	-- Panel detail -----------------------------------------------------------
+	local detail = MenuKit.panel(screen, "Detail")
+	detail.AnchorPoint = Vector2.new(0.5, 0)
+	detail.Position = UDim2.new(0.5, (MAIN_WIDTH + PANEL_GAP) // 2, 0, CONTENT_TOP)
+	detail.Size = UDim2.fromOffset(DETAIL_WIDTH, CONTENT_HEIGHT)
+	MenuKit.padding(detail, 24)
+
+	local hero = Instance.new("Frame")
+	hero.Name = "Hero"
+	hero.BackgroundTransparency = 1
+	hero.Size = UDim2.new(1, 0, 0, 160)
+	hero.Parent = detail
+
+	local heroGlow = MenuKit.glow(hero, "Glow", MenuKit.BLUE)
+	heroGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+	heroGlow.Position = UDim2.fromScale(0.5, 0.5)
+	heroGlow.Size = UDim2.fromOffset(180, 200)
+
+	local heroHolder = Instance.new("Frame")
+	heroHolder.Name = "View"
+	heroHolder.BackgroundTransparency = 1
+	heroHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	heroHolder.Position = UDim2.fromScale(0.5, 0.5)
+	heroHolder.Size = UDim2.fromOffset(150, 150)
+	heroHolder.ZIndex = 2
+	heroHolder.Parent = hero
+	detailView = WeaponViewport.new(heroHolder, 150)
+
+	local name = MenuKit.heading(detail, "Name", "")
+	name.Position = UDim2.fromOffset(0, 168)
+	name.Size = UDim2.new(1, 0, 0, 28)
+	name.TextSize = 22
+	name.TextXAlignment = Enum.TextXAlignment.Center
+	detailName = name
+
+	local blurb = MenuKit.sub(detail, "Blurb", "")
+	blurb.Position = UDim2.fromOffset(0, 198)
+	blurb.Size = UDim2.new(1, 0, 0, 52)
+	blurb.TextXAlignment = Enum.TextXAlignment.Center
+	detailBlurb = blurb
+
+	statDamage = buildStat(detail, "Damage", 262)
+	statRange = buildStat(detail, "Jarak", 306)
+	statPaths = buildStat(detail, "Alur upgrade", 350)
+
+	local note = MenuKit.sub(detail, "Note", "")
+	note.Position = UDim2.fromOffset(0, 396)
+	note.Size = UDim2.new(1, 0, 0, 52)
+	note.TextSize = 13
+	detailNote = note
+
+	local equip = MenuKit.button(detail, "Equip", "Pakai", "primary")
+	equip.root.AnchorPoint = Vector2.new(0, 1)
+	equip.root.Position = UDim2.new(0, 0, 1, -58)
+	equip.root.Size = UDim2.new(1, 0, 0, 48)
+	equip.root.Activated:Connect(function()
+		if not equip.enabled then
+			return
+		end
+		-- Satu argumen, bukan dua. Kesulitan tidak lagi ikut dikirim di sini
+		-- karena bukan pemain ini yang menentukannya -- host room yang
+		-- menentukannya, sekali, untuk semua anggotanya.
+		Remotes.Events.SetRoomLoadout:FireServer(viewing)
+	end)
+	equipButton = equip
+
+	local action = MenuKit.button(detail, "Action", "", "outline")
+	action.root.AnchorPoint = Vector2.new(0, 1)
+	action.root.Position = UDim2.fromScale(0, 1)
+	action.root.Size = UDim2.new(1, 0, 0, 48)
+	action.root.Activated:Connect(function()
+		if not action.enabled then
+			return
+		end
+		local def = Weapons[viewing]
+		if def == nil or ProfileStore.owns(viewing) then
+			return
+		end
+		-- Satu tombol, dua aksi: remote mana yang dikirim ditentukan
+		-- `acquire.method`, bukan oleh teks tombol. Teks bisa berubah karena
+		-- alasan tampilan; metode perolehan datang dari definisi senjata yang
+		-- dibaca server juga.
+		if def.acquire.method == "buy" then
+			Remotes.Events.BuyWeapon:FireServer(viewing)
+		elseif def.acquire.method == "craft" then
+			Remotes.Events.CraftWeapon:FireServer(viewing)
+		end
+	end)
+	actionButton = action
+
+	MenuController.registerScreen("loadout", screen, function()
+		-- Layar dibuka pada senjata yang SEDANG DIPAKAI, bukan pada senjata
+		-- yang terakhir dilihat. Pemain yang membukanya lewat "Ganti" di layar
+		-- Create Room datang untuk mengganti senjatanya, dan titik mulai yang
+		-- benar untuk itu adalah senjata yang akan dia ganti.
+		local data = ProfileStore.get()
+		if data ~= nil then
+			viewing = data.equippedWeapon
+		end
+		render()
+	end)
+end
+
+-- --------------------------------------------------------------------------
+-- Siklus hidup
+-- --------------------------------------------------------------------------
 
 function LobbyController.start()
 	if started then
@@ -448,18 +605,17 @@ function LobbyController.start()
 	end
 	started = true
 
-	build()
+	buildLoadout(MenuController.stage())
 	render()
 
-	-- `MatchStore.onMatchState` yang dulu memicu render hilang bersama match.
-	-- Satu-satunya hal yang bisa mengubah isi panel ini sekarang adalah data
-	-- pemain itu sendiri -- koin bertambah, senjata naik level, senjata baru
-	-- dibeli -- dan itu semua datang lewat `ProfileStore`.
+	-- Satu-satunya hal yang bisa mengubah isi layar ini adalah data pemain
+	-- itu sendiri -- koin bertambah, senjata baru dibeli, senjata lain dipakai
+	-- -- dan itu semua datang lewat `ProfileStore`.
 	ProfileStore.onChanged:Connect(function(_data)
 		render()
 	end)
 
-	-- Penolakan dari server ditampilkan di baris petunjuk. Tanpa ini, aksi yang
+	-- Penolakan dari server ditampilkan sebagai toast. Tanpa ini, aksi yang
 	-- ditolak terlihat sama seperti tombol yang rusak.
 	Remotes.Events.ActionResult.OnClientEvent:Connect(function(raw: unknown)
 		if type(raw) ~= "table" then
@@ -472,24 +628,10 @@ function LobbyController.start()
 		if not OWN_ACTIONS[payload.action :: string] then
 			return
 		end
-
-		noticeOk = payload.ok :: boolean
-		if noticeOk then
-			noticeText = "Berhasil."
-		else
-			noticeText = if type(payload.reason) == "string"
-				then payload.reason :: string
-				else "Ditolak server."
-		end
-		noticeUntil = os.clock() + NOTICE_SECONDS
-
+		local ok = payload.ok :: boolean
+		local reason = if type(payload.reason) == "string" then payload.reason :: string else nil
+		MenuController.toast(reason or (if ok then "Beres." else "Ditolak server."), not ok)
 		render()
-
-		-- Dikembalikan ke teks biasa setelah beberapa detik supaya pesan
-		-- penolakan lama tidak menempel selamanya. render() yang dipicu
-		-- `MatchState` biasanya sudah melakukannya lebih dulu; ini jaringnya
-		-- kalau paket itu berhenti datang.
-		task.delay(NOTICE_SECONDS, render)
 	end)
 end
 

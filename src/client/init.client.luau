@@ -30,6 +30,7 @@ local MatchStore = require(Controllers.MatchStore)
 local ProfileStore = require(Common.ProfileStore)
 local ResultController = require(Controllers.ResultController)
 local ShopController = require(Controllers.ShopController)
+local SoundVolumes = require(Common.SoundVolumes)
 local StanceController = require(Controllers.StanceController)
 local TutorialController = require(Controllers.TutorialController)
 
@@ -43,6 +44,15 @@ print(string.format("[%s] client booting untuk %s", Config.GAME_NAME, localPlaye
 -- tetap melihat state terkini.
 MatchStore.start()
 ProfileStore.start()
+
+-- Dua SoundGroup yang volumenya mengikuti pengaturan pemain. Dijalankan tepat
+-- setelah ProfileStore karena dia membacanya, dan SEBELUM controller efek
+-- supaya suara pertama -- kalau nanti ada -- sudah masuk kelompok yang
+-- volumenya benar.
+--
+-- Pengaturannya sendiri cuma bisa diubah di place lobby. Di sini dia dibaca
+-- saja, lewat data pemain yang ikut berpindah place.
+SoundVolumes.start()
 
 -- Animator dijalankan lebih dulu daripada controller UI. Bukan soal urutan
 -- yang rapi: dia menyambung `Players.PlayerAdded`, dan pemain yang sudah ada

@@ -70,6 +70,12 @@ local EVENT_NAMES = {
 	-- pendapat soal siapa yang sudah Ready".
 	"RoomState",
 
+	-- Pengaturan (place lobby)
+	-- C -> S: tabel pengaturan utuh, bukan selisih. Empat slider dan dua
+	-- sakelar tidak sebanding dengan protokol selisih, dan tabel utuh
+	-- menghapus pertanyaan "apa artinya field yang tidak dikirim".
+	"SetSettings",
+
 	-- Gerak (Soal 4)
 	--
 	-- Payload-nya satu STRING niat ("walk"/"sprint"/"crouch"/"dash"), bukan

@@ -29,12 +29,12 @@ local Services = script.Services
 -- yang sudah ada di disk, dan hasilnya dua folder `Services` -- yang satu
 -- tanpa PlayerDataService di dalamnya.
 local Common = script.Common
-local ArenaBuilder = require(Services.ArenaBuilder)
+local ArenaBuilder = require(Common.ArenaBuilder)
 local BossService = require(Services.BossService)
 local CharacterService = require(Services.CharacterService)
 local CombatService = require(Services.CombatService)
 local MovementService = require(Services.MovementService)
-local SceneryService = require(Services.SceneryService)
+local SceneryService = require(Common.SceneryService)
 local WeaponService = require(Services.WeaponService)
 local CoreService = require(Services.CoreService)
 local EnemyService = require(Services.EnemyService)

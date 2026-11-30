@@ -54,6 +54,22 @@ export type PlayerData = {
 	unlockedDifficulties: { [string]: boolean },
 	clears: { [string]: boolean },
 	stats: PlayerStats,
+	-- Pengaturan audio dan efek. Selalu dibaca lewat `Settings.normalize`,
+	-- tidak pernah field demi field: data lama dari DataStore bisa tidak
+	-- punya field ini sama sekali.
+	settings: PlayerSettings,
+}
+
+-- Pengaturan milik pemain. Bentuknya dipatok di `Settings.luau` bersama
+-- defaultnya dan fungsi normalisasinya; di sini cuma bentuknya, supaya
+-- `PlayerData` tidak perlu require modul yang require Types.
+export type PlayerSettings = {
+	masterVolume: number,
+	musicVolume: number,
+	sfxVolume: number,
+	quality: string,
+	particles: boolean,
+	cameraShake: boolean,
 }
 
 -- Cara sebuah senjata didapat. `default` otomatis dimiliki player baru,

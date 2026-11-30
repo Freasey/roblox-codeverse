@@ -4,10 +4,18 @@
 -- Seperti kembarannya di place arena, file ini cuma wiring: require controller,
 -- panggil start(). Tidak ada logika di sini.
 --
--- Tiga controller saja, dan itu seluruh isi place ini:
---   RoomController        layar awal dan layar room
---   LobbyController       panel loadout: pakai, upgrade, beli, craft
---   LeaderboardController papan wave tertinggi
+-- Enam controller, dan itu seluruh isi place ini:
+--   MenuController        pemilik layar: Home, HUD, toast, navigasi
+--   MenuCameraController  latar arena yang di-blur, kamera berpindah sudut
+--   RoomController        layar Join Room, Create Room, dan layar Room
+--   LobbyController       layar Loadout
+--   SettingsController    layar Settings: audio dan grafik
+--   LeaderboardController papan wave tertinggi, sebagai modal
+--
+-- URUTAN start() DI BAWAH ADALAH SYARAT, BUKAN SELERA. `MenuController`
+-- yang membuat ScreenGui dan Frame panggung tempat semua layar lain
+-- menggambar dirinya, dan `MenuController.stage()` error kalau dipanggil
+-- sebelum start()-nya jalan. Jadi dia selalu pertama.
 --
 -- Yang TIDAK ada, dan sengaja: kamera, animator, input, HUD, efek, sikap
 -- badan, panduan, kartu info. Semuanya milik arena. Place ini tidak punya
@@ -17,37 +25,50 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local Controllers = script.Controllers
--- UiKit dan ProfileStore dipakai kedua place dan tinggal di `Common`.
+-- MenuKit, Icons, ProfileStore, dan SoundVolumes dipakai kedua place dan
+-- tinggal di `Common`.
 local Common = script.Common
+local Icons = require(Common.Icons)
 local LeaderboardController = require(Controllers.LeaderboardController)
 local LobbyController = require(Controllers.LobbyController)
+local MenuCameraController = require(Controllers.MenuCameraController)
+local MenuController = require(Controllers.MenuController)
 local ProfileStore = require(Common.ProfileStore)
 local RoomController = require(Controllers.RoomController)
+local SettingsController = require(Controllers.SettingsController)
+local SoundVolumes = require(Common.SoundVolumes)
 
 local localPlayer = Players.LocalPlayer
 
 print(string.format("[%s] lobby client booting untuk %s", Config.GAME_NAME, localPlayer.Name))
 
--- Tanpa karakter, kamera tidak punya apa pun untuk diikuti dan akan tergantung
--- di posisi awalnya sambil terus mencoba mencari Humanoid. Disetel Scriptable
--- sekali di sini supaya dia diam dan latar belakangnya rata -- UI penuh di
--- atasnya yang jadi layar sebenarnya.
-local camera = Workspace.CurrentCamera
-if camera ~= nil then
-	camera.CameraType = Enum.CameraType.Scriptable
-	camera.CFrame = CFrame.new(0, 0, 0)
-end
+-- Kamera sekarang milik `MenuCameraController`: dia yang menyetelnya
+-- Scriptable dan menggerakkannya di antara empat sudut arena. Blok yang dulu
+-- di sini -- Scriptable plus CFrame nol -- dihapus, bukan dipindah: dua tempat
+-- yang menyetel kamera berarti yang satu akan menimpa yang lain, dan yang
+-- menang bergantung pada urutan start() yang tidak terlihat dari sini.
 
 -- ProfileStore PALING AWAL. Dua controller di bawah membaca data pemain saat
 -- start() untuk menggambar pertama kali, dan store inilah yang menyimpan
 -- `DataLoaded` -- siaran yang bisa lewat sebelum controller mana pun siap.
 ProfileStore.start()
 
-LeaderboardController.start()
-LobbyController.start()
+print(string.format("[%s] %s", Config.GAME_NAME, Icons.describe()))
+
+-- Pemilik layar lebih dulu: dia membuat panggung tempat lima controller di
+-- bawahnya menggambar.
+MenuController.start()
+
+MenuCameraController.start()
 RoomController.start()
+LobbyController.start()
+SettingsController.start()
+LeaderboardController.start()
+
+-- Volume dua SoundGroup mengikuti pengaturan pemain. Dijalankan paling akhir
+-- karena dia tidak menggambar apa pun dan tidak ditunggu siapa pun.
+SoundVolumes.start()

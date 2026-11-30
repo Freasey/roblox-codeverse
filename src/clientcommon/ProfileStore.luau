@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Settings = require(ReplicatedStorage.Shared.Modules.Settings)
 local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
 local Types = require(ReplicatedStorage.Shared.Modules.Types)
 
@@ -114,6 +115,17 @@ function ProfileStore.getMaterial(materialId: string): number
 		return 0
 	end
 	return data.materials[materialId] or 0
+end
+
+-- Pengaturan pemain, SELALU lengkap dan sah.
+--
+-- Lewat `Settings.normalize`, jadi pemanggilnya tidak pernah perlu menangani
+-- data yang belum punya field ini -- termasuk saat profil belum dimuat sama
+-- sekali, yang mengembalikan default. Itu yang membuat CameraController dan
+-- FxController di place arena bisa membacanya tanpa satu pun pemeriksaan nil.
+function ProfileStore.getSettings(): Settings.PlayerSettings
+	local data = profile
+	return Settings.normalize(if data ~= nil then data.settings else nil)
 end
 
 function ProfileStore.hasDifficulty(difficultyId: string): boolean

@@ -1,0 +1,201 @@
+--!strict
+-- Icons.luau — SATU-SATUNYA tempat ID gambar UI disimpan.
+--
+-- Semua ikon menu berasal dari tabel `ENTRIES` di bawah. Tidak ada satu pun
+-- `rbxassetid://` yang ditulis di tempat lain, dan itu bukan kerapian: 21
+-- gambar yang tersebar di lima controller berarti setiap kali satu gambar
+-- ditolak moderasi atau diunggah ulang, yang mencarinya harus membuka lima
+-- file dan berharap tidak ada yang terlewat.
+--
+-- DUA CARA MERUJUK GAMBAR, DAN KENAPA ADA DUANYA
+--
+-- Roblox tidak pernah membungkus piksel gambar ke dalam file place. Yang
+-- tersimpan di `.rbxl` cuma rujukan, jadi gambar WAJIB diunggah terpisah.
+-- Ada dua bentuk rujukan:
+--
+--   1. `rbxgameasset://Images/<nama>` — untuk gambar yang diunggah lewat
+--      Asset Manager Studio. Tidak butuh ID sama sekali; namanya saja.
+--   2. `rbxassetid://<id>`           — bentuk baku, butuh ID angka per gambar.
+--
+-- Bentuk pertama jauh lebih enak dipakai (tidak ada 21 angka untuk disalin
+-- dan salah salin), tapi ada laporan developer bahwa dia tidak memuat lagi,
+-- dan laporannya tidak bertanggal. Jadi dua-duanya disiapkan: `MODE` menentukan
+-- yang mana yang dipakai, dan `assetId` per entri menampung ID kalau ternyata
+-- bentuk nama tidak jalan. Mengganti satu konstanta jauh lebih murah daripada
+-- menulis ulang pemanggilnya.
+--
+-- KENAPA SETIAP SLOT PUNYA CADANGAN TEKS
+--
+-- Gambar Roblox bisa belum selesai dimoderasi, ditolak, atau ID-nya belum
+-- diisi sama sekali. Tanpa cadangan, yang terjadi bukan "ikonnya belum ada"
+-- melainkan lubang kosong di tengah tombol -- dan tombol tanpa gambar maupun
+-- tulisan tidak bisa dibedakan dari tombol yang rusak. Jadi tiap slot
+-- menggambar namanya sendiri sebagai teks lebih dulu, dan gambar menutupinya
+-- hanya SETELAH terbukti termuat (`ImageLabel.IsLoaded`).
+
+local Icons = {}
+
+-- "name" = rujuk lewat nama Asset Manager, "id" = rujuk lewat assetId.
+--
+-- Cara mengujinya: masukkan satu ImageLabel ke StarterGui, isi `Image` dengan
+-- `rbxgameasset://Images/coin`. Kalau gambarnya muncul, biarkan "name".
+local MODE: "name" | "id" = "name"
+
+-- Folder Asset Manager tempat gambar diunggah. Studio memakai "Images" untuk
+-- semua gambar; ini bukan pilihan kita.
+local ASSET_FOLDER = "Images"
+
+export type Entry = {
+	-- Isi kalau MODE = "id". Kosong berarti slot ini jatuh ke cadangan teks.
+	assetId: string,
+	-- Teks cadangan, dua sampai tiga kata. Dibaca pemain kalau gambar gagal,
+	-- jadi bukan nama file -- "Join" bukan "menu_join".
+	fallback: string,
+}
+
+-- 21 entri = 21 PNG di assets/icons. Tiga senjata TIDAK ada di sini: mereka
+-- dirender sebagai model 3D lewat WeaponViewport, bukan gambar.
+local ENTRIES: { [string]: Entry } = {
+	coin = { assetId = "", fallback = "$" },
+	level = { assetId = "", fallback = "Lv" },
+	plus = { assetId = "", fallback = "+" },
+
+	menu_join = { assetId = "", fallback = "Gabung" },
+	menu_create = { assetId = "", fallback = "Buat" },
+	menu_loadout = { assetId = "", fallback = "Senjata" },
+	menu_settings = { assetId = "", fallback = "Setelan" },
+
+	leaderboard = { assetId = "", fallback = "Papan" },
+	mode_normal = { assetId = "", fallback = "Normal" },
+	mode_hard = { assetId = "", fallback = "Hard" },
+	lock = { assetId = "", fallback = "Kunci" },
+	crown = { assetId = "", fallback = "Host" },
+	refresh = { assetId = "", fallback = "Segarkan" },
+	back = { assetId = "", fallback = "Kembali" },
+	close = { assetId = "", fallback = "Tutup" },
+	empty_rooms = { assetId = "", fallback = "Kosong" },
+
+	set_audio = { assetId = "", fallback = "Audio" },
+	set_graphics = { assetId = "", fallback = "Grafik" },
+	set_controls = { assetId = "", fallback = "Kontrol" },
+	set_display = { assetId = "", fallback = "Tampilan" },
+}
+
+-- Rujukan gambar untuk satu kunci, atau nil kalau belum ada yang bisa dipakai.
+function Icons.content(key: string): string?
+	local entry = ENTRIES[key]
+	if entry == nil then
+		return nil
+	end
+	if MODE == "name" then
+		return string.format("rbxgameasset://%s/%s", ASSET_FOLDER, key)
+	end
+	if entry.assetId == "" then
+		return nil
+	end
+	return entry.assetId
+end
+
+function Icons.fallback(key: string): string
+	local entry = ENTRIES[key]
+	return if entry ~= nil then entry.fallback else key
+end
+
+function Icons.has(key: string): boolean
+	return ENTRIES[key] ~= nil
+end
+
+-- Berapa lama slot menunggu gambar sebelum menyerah ke teks. Dua detik: cukup
+-- untuk unduhan pertama di koneksi lambat, cukup singkat supaya pemain tidak
+-- melihat kotak kosong lama-lama kalau gambarnya memang tidak ada.
+local LOAD_TIMEOUT = 2
+local LOAD_POLL = 0.1
+
+-- Satu slot ikon: Frame tanpa latar, berisi teks cadangan dan (kalau ada)
+-- ImageLabel di atasnya.
+--
+-- Kembaliannya Frame, bukan ImageLabel, supaya pemanggil tidak perlu tahu
+-- cabang mana yang terpakai -- dia cuma menaruh satu kotak berukuran `size`.
+function Icons.slot(parent: Instance, key: string, size: number): Frame
+	local root = Instance.new("Frame")
+	root.Name = "Icon_" .. key
+	root.BackgroundTransparency = 1
+	root.Size = UDim2.fromOffset(size, size)
+	root.Parent = parent
+
+	local text = Instance.new("TextLabel")
+	text.Name = "Fallback"
+	text.BackgroundTransparency = 1
+	text.Size = UDim2.fromScale(1, 1)
+	text.Font = Enum.Font.GothamBold
+	-- Teks menyesuaikan kotaknya sendiri: slot yang sama dipakai pada 12px
+	-- (badge) sampai 96px (kartu menu), dan satu TextSize tetap akan meluber
+	-- di ujung kecil atau hilang di ujung besar.
+	text.TextScaled = true
+	text.TextColor3 = Color3.fromRGB(169, 191, 255)
+	text.TextTransparency = 0.15
+	text.Text = Icons.fallback(key)
+	text.Parent = root
+
+	local padding = Instance.new("UIPadding")
+	local inset = math.max(1, math.floor(size * 0.08))
+	padding.PaddingTop = UDim.new(0, inset)
+	padding.PaddingBottom = UDim.new(0, inset)
+	padding.PaddingLeft = UDim.new(0, inset)
+	padding.PaddingRight = UDim.new(0, inset)
+	padding.Parent = text
+
+	local content = Icons.content(key)
+	if content == nil then
+		return root
+	end
+
+	local image = Instance.new("ImageLabel")
+	image.Name = "Image"
+	image.BackgroundTransparency = 1
+	image.Size = UDim2.fromScale(1, 1)
+	image.ScaleType = Enum.ScaleType.Fit
+	image.Image = content
+	-- Mulai TAK TERLIHAT. Gambar yang belum termuat digambar sebagai kotak
+	-- putih sesaat, dan kedipan putih di atas panel navy lebih mengganggu
+	-- daripada teks cadangan yang tertukar sebentar.
+	image.ImageTransparency = 1
+	image.Parent = root
+
+	task.spawn(function()
+		local deadline = os.clock() + LOAD_TIMEOUT
+		while os.clock() < deadline do
+			if image.IsLoaded then
+				image.ImageTransparency = 0
+				text.Visible = false
+				return
+			end
+			task.wait(LOAD_POLL)
+		end
+		-- Habis waktu: gambarnya tidak ada atau belum lolos moderasi. Slot
+		-- tetap terbaca karena teksnya tidak pernah dihapus.
+		image:Destroy()
+	end)
+
+	return root
+end
+
+-- Dipanggil sekali saat boot. Satu baris di Output yang menyebut cara rujukan
+-- yang sedang dipakai, supaya "ikonnya tidak muncul" bisa langsung dipisahkan
+-- antara salah mode dan gambar belum diunggah.
+function Icons.describe(): string
+	local filled = 0
+	local total = 0
+	for _, entry in ENTRIES do
+		total += 1
+		if entry.assetId ~= "" then
+			filled += 1
+		end
+	end
+	if MODE == "name" then
+		return string.format("ikon lewat nama Asset Manager (%s/), %d slot", ASSET_FOLDER, total)
+	end
+	return string.format("ikon lewat assetId, %d dari %d sudah terisi", filled, total)
+end
+
+return Icons
