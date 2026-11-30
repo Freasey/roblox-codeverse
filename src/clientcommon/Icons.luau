@@ -106,6 +106,23 @@ function Icons.content(key: string): string?
 	if entry.assetId == "" then
 		return nil
 	end
+
+	-- Bentuk THUMBNAIL yang dicoba lebih dulu, bukan `rbxassetid://` --
+	-- walaupun itu yang ditulis di entri dan itu yang disarankan dokumentasi.
+	--
+	-- Sebabnya: unggahan Open Cloud menghasilkan aset ber-tipe Decal, dan
+	-- `ImageLabel` menunggu ID Image. Dua-duanya angka 15 digit yang terlihat
+	-- sama persis, dan yang salah tidak menghasilkan error apa pun -- cuma
+	-- kotak kosong, selamanya. Jalur thumbnail tidak peduli tipe asetnya; dia
+	-- merender aset apa pun yang punya gambar.
+	--
+	-- `rbxassetid://` tetap dicoba sesudahnya oleh `Icons.slot`, jadi kalau
+	-- suatu hari Roblox melayani ID Decal secara langsung, tidak ada yang
+	-- perlu diubah di sini.
+	local thumb = Icons.thumbContent(key)
+	if thumb ~= nil then
+		return thumb
+	end
 	return entry.assetId
 end
 
@@ -233,10 +250,11 @@ function Icons.slot(parent: Instance, key: string, size: number): Frame
 			return
 		end
 
-		-- Percobaan kedua lewat thumbnail. Lihat `Icons.thumbContent`.
-		local thumb = Icons.thumbContent(key)
-		if thumb ~= nil and thumb ~= content then
-			image.Image = thumb
+		-- Percobaan kedua: `rbxassetid://` apa adanya, kalau yang pertama tadi
+		-- bentuk thumbnail. Lihat catatan di `Icons.content`.
+		local direct = ENTRIES[key].assetId
+		if direct ~= "" and direct ~= content then
+			image.Image = direct
 			if waitForLoad() then
 				image.ImageTransparency = 0
 				text.Visible = false
