@@ -271,6 +271,54 @@ local function forget(userId: number)
 	lastSent[userId] = nil
 end
 
+-- Pesan yang dipakai dua tempat: saat host menekan Buat room, dan saat server
+-- lobby menguji dirinya sendiri waktu boot.
+--
+-- Teksnya menyebut SEBABNYA, bukan cuma "gagal". `ReserveServer` praktis cuma
+-- punya dua cara gagal di proyek ini, dan dua-duanya salah konfigurasi yang
+-- tidak akan hilang dengan dicoba lagi:
+--
+--   1. ID arenanya salah -- tidak ada place dengan nomor itu;
+--   2. place arenanya ADA tapi BUKAN bagian dari experience yang sama dengan
+--      place lobby ini. `ReserveServer` cuma boleh memesan server untuk place
+--      di universe-nya sendiri.
+--
+-- Yang kedua yang paling sering, dan paling tidak kelihatan: dua place yang
+-- dibuat lewat "Create new game" dua kali terlihat sama rapi di Creator
+-- Dashboard, tapi mereka dua experience yang berbeda dan tidak bisa saling
+-- teleport.
+local RESERVE_HINT = "Pastikan place arena berada di EXPERIENCE YANG SAMA dengan lobby "
+	.. "(satu universe, bukan dua game terpisah), dan Config.ARENA_PLACE_ID benar."
+
+-- Pesan satu baris untuk pemain. Dia tidak bisa memperbaiki apa pun, jadi yang
+-- dia butuhkan cuma tahu ini bukan salahnya dan mencoba lagi tidak menolong.
+local RESERVE_PLAYER_MESSAGE = "Server arena tidak bisa dipesan. Ini salah konfigurasi game, "
+	.. "bukan koneksi kamu -- laporkan ke pembuatnya."
+
+-- Pesan satu-satunya tempat `ReserveServer` dipanggil.
+--
+-- Mengembalikan kode akses, atau nil beserta pesan error mentahnya.
+local function reserveArenaServer(): (string?, string)
+	if Config.ARENA_PLACE_ID <= 0 then
+		return nil, "Config.ARENA_PLACE_ID masih 0"
+	end
+
+	-- `ReserveServer` mengembalikan DUA nilai (kode akses dan id server
+	-- privat); yang dipakai cuma yang pertama. Dibungkus pcall karena ini
+	-- panggilan jaringan yang bisa gagal, dan gagalnya tidak boleh memutus
+	-- pemanggilnya di tengah jalan.
+	local ok, result = pcall(function()
+		return TeleportService:ReserveServer(Config.ARENA_PLACE_ID)
+	end)
+	if not ok then
+		return nil, tostring(result)
+	end
+	if type(result) ~= "string" or result == "" then
+		return nil, "ReserveServer tidak mengembalikan kode akses"
+	end
+	return result, ""
+end
+
 -- --------------------------------------------------------------------------
 -- Keberangkatan
 -- --------------------------------------------------------------------------
@@ -444,16 +492,17 @@ local function onCreateRoom(player: Player, rawDifficulty: unknown, rawPassword:
 		return
 	end
 
-	-- `ReserveServer` mengembalikan DUA nilai (kode akses dan id server
-	-- privat); yang dipakai cuma yang pertama. Dibungkus pcall karena ini
-	-- panggilan jaringan yang bisa gagal, dan gagalnya tidak boleh memutus
-	-- handler ini di tengah jalan.
-	local reserveOk, reservedCode = pcall(function()
-		return TeleportService:ReserveServer(Config.ARENA_PLACE_ID)
-	end)
-	if not reserveOk or type(reservedCode) ~= "string" or reservedCode == "" then
-		warn(string.format("[RoomService] ReserveServer gagal: %s", tostring(reservedCode)))
-		reject(player, "CreateRoom", "Gagal memesan server arena. Coba lagi.")
+	local reservedCode, reserveErr = reserveArenaServer()
+	if reservedCode == nil then
+		warn(
+			string.format(
+				"[RoomService] gagal memesan server arena (place %d): %s. %s",
+				Config.ARENA_PLACE_ID,
+				reserveErr,
+				RESERVE_HINT
+			)
+		)
+		reject(player, "CreateRoom", RESERVE_PLAYER_MESSAGE)
 		return
 	end
 	local accessCode: string = reservedCode
@@ -795,6 +844,33 @@ function RoomService.start()
 			if not pollOk then
 				warn(string.format("[RoomService] polling gagal: %s", tostring(pollErr)))
 			end
+		end
+	end)
+
+	-- Uji reservasi SEKALI saat boot, bukan menunggu pemain pertama menekan
+	-- tombolnya.
+	--
+	-- Kegagalan `ReserveServer` di proyek ini selalu salah konfigurasi, dan
+	-- salah konfigurasi yang baru ketahuan di depan teman yang sudah menunggu
+	-- adalah tempat terburuk untuk menemukannya. Reservasi yang dipesan di
+	-- sini tidak dipakai siapa pun dan kedaluwarsa sendiri -- server
+	-- privatnya memang tidak pernah dibuat sampai ada yang di-teleport ke
+	-- sana, jadi ini tidak memakan apa pun.
+	task.spawn(function()
+		local code, reserveErr = reserveArenaServer()
+		if code == nil then
+			warn(
+				string.format(
+					"[RoomService] TIDAK BISA memesan server arena (place %d): %s. %s",
+					Config.ARENA_PLACE_ID,
+					reserveErr,
+					RESERVE_HINT
+				)
+			)
+		else
+			print(
+				string.format("[RoomService] reservasi arena OK (place %d)", Config.ARENA_PLACE_ID)
+			)
 		end
 	end)
 
