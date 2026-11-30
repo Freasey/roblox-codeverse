@@ -48,37 +48,45 @@ local ASSET_FOLDER = "Images"
 export type Entry = {
 	-- Isi kalau MODE = "id". Kosong berarti slot ini jatuh ke cadangan teks.
 	assetId: string,
-	-- Teks cadangan, dua sampai tiga kata. Dibaca pemain kalau gambar gagal,
-	-- jadi bukan nama file -- "Join" bukan "menu_join".
+	-- Teks cadangan untuk slot BESAR (36 piksel ke atas): satu kata yang
+	-- dibaca pemain, bukan nama file -- "Gabung", bukan "menu_join".
 	fallback: string,
+	-- Cadangan untuk slot KECIL. Satu-dua karakter, karena satu kata yang
+	-- dijejalkan ke kotak 20 piksel tidak terbaca sebagai kata melainkan
+	-- sebagai coretan -- lebih buruk daripada kotak kosong.
+	--
+	-- Boleh string kosong, dan untuk beberapa ikon itu memang jawabannya:
+	-- tab Settings dan tombol Leaderboard sudah menulis namanya sendiri di
+	-- sebelah ikonnya, jadi cadangan apa pun di sana cuma mengulang.
+	glyph: string,
 }
 
 -- 21 entri = 21 PNG di assets/icons. Tiga senjata TIDAK ada di sini: mereka
 -- dirender sebagai model 3D lewat WeaponViewport, bukan gambar.
 local ENTRIES: { [string]: Entry } = {
-	coin = { assetId = "", fallback = "$" },
-	level = { assetId = "", fallback = "Lv" },
-	plus = { assetId = "", fallback = "+" },
+	coin = { assetId = "", fallback = "$", glyph = "$" },
+	level = { assetId = "", fallback = "Lv", glyph = "Lv" },
+	plus = { assetId = "", fallback = "+", glyph = "+" },
 
-	menu_join = { assetId = "", fallback = "Gabung" },
-	menu_create = { assetId = "", fallback = "Buat" },
-	menu_loadout = { assetId = "", fallback = "Senjata" },
-	menu_settings = { assetId = "", fallback = "Setelan" },
+	menu_join = { assetId = "", fallback = "Gabung", glyph = "" },
+	menu_create = { assetId = "", fallback = "Buat", glyph = "" },
+	menu_loadout = { assetId = "", fallback = "Senjata", glyph = "" },
+	menu_settings = { assetId = "", fallback = "Setelan", glyph = "" },
 
-	leaderboard = { assetId = "", fallback = "Papan" },
-	mode_normal = { assetId = "", fallback = "Normal" },
-	mode_hard = { assetId = "", fallback = "Hard" },
-	lock = { assetId = "", fallback = "Kunci" },
-	crown = { assetId = "", fallback = "Host" },
-	refresh = { assetId = "", fallback = "Segarkan" },
-	back = { assetId = "", fallback = "Kembali" },
-	close = { assetId = "", fallback = "Tutup" },
-	empty_rooms = { assetId = "", fallback = "Kosong" },
+	leaderboard = { assetId = "", fallback = "Papan", glyph = "" },
+	mode_normal = { assetId = "", fallback = "Normal", glyph = "" },
+	mode_hard = { assetId = "", fallback = "Hard", glyph = "" },
+	lock = { assetId = "", fallback = "Kunci", glyph = "!" },
+	crown = { assetId = "", fallback = "Host", glyph = "H" },
+	refresh = { assetId = "", fallback = "Segarkan", glyph = "" },
+	back = { assetId = "", fallback = "Kembali", glyph = "<" },
+	close = { assetId = "", fallback = "Tutup", glyph = "X" },
+	empty_rooms = { assetId = "", fallback = "Kosong", glyph = "" },
 
-	set_audio = { assetId = "", fallback = "Audio" },
-	set_graphics = { assetId = "", fallback = "Grafik" },
-	set_controls = { assetId = "", fallback = "Kontrol" },
-	set_display = { assetId = "", fallback = "Tampilan" },
+	set_audio = { assetId = "", fallback = "Audio", glyph = "" },
+	set_graphics = { assetId = "", fallback = "Grafik", glyph = "" },
+	set_controls = { assetId = "", fallback = "Kontrol", glyph = "" },
+	set_display = { assetId = "", fallback = "Tampilan", glyph = "" },
 }
 
 -- Rujukan gambar untuk satu kunci, atau nil kalau belum ada yang bisa dipakai.
@@ -96,9 +104,15 @@ function Icons.content(key: string): string?
 	return entry.assetId
 end
 
-function Icons.fallback(key: string): string
+-- Teks cadangan yang pantas untuk ukuran slot ini. Batasnya 36 piksel: di
+-- bawah itu satu kata tidak lagi terbaca, di atasnya satu karakter terlihat
+-- seperti salah cetak.
+function Icons.fallback(key: string, size: number): string
 	local entry = ENTRIES[key]
-	return if entry ~= nil then entry.fallback else key
+	if entry == nil then
+		return ""
+	end
+	return if size < 36 then entry.glyph else entry.fallback
 end
 
 function Icons.has(key: string): boolean
@@ -134,7 +148,7 @@ function Icons.slot(parent: Instance, key: string, size: number): Frame
 	text.TextScaled = true
 	text.TextColor3 = Color3.fromRGB(169, 191, 255)
 	text.TextTransparency = 0.15
-	text.Text = Icons.fallback(key)
+	text.Text = Icons.fallback(key, size)
 	text.Parent = root
 
 	local padding = Instance.new("UIPadding")

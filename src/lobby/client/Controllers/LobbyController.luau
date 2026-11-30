@@ -345,6 +345,11 @@ local function buildCard(parent: Instance, weaponId: string, index: number)
 	viewHolder.ZIndex = 2
 	viewHolder.Parent = button
 	local view = WeaponViewport.new(viewHolder, 96)
+	-- Senjatanya dipasang SEKARANG, sekali, bukan di render(). Kartu tidak
+	-- pernah berganti senjata seumur hidupnya -- yang berganti cuma kartu mana
+	-- yang sedang dipilih. Versi pertama file ini melewatkan baris ini sama
+	-- sekali dan ketiga kartu tampil sebagai lingkaran cahaya kosong.
+	WeaponViewport.setWeapon(view, weaponId)
 
 	local equipped = MenuKit.badge(button, "Equipped", "DIPAKAI", "neutral")
 	equipped.BackgroundColor3 = MenuKit.GREEN

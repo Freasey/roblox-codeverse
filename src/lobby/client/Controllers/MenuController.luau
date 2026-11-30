@@ -489,7 +489,10 @@ function MenuController.syncHud()
 		return
 	end
 
-	level.Text = string.format("Lv %d", data.level)
+	-- Angkanya saja. Kata "Lv" datang dari slot ikon di sebelahnya -- yang
+	-- menampilkan teks cadangan "Lv" selama gambarnya belum ada -- dan menulis
+	-- "Lv %d" di sini membuat HUD berbunyi "Lv Lv 2".
+	level.Text = tostring(data.level)
 	coins.Text = tostring(data.coins)
 	hint.Text = "Senjata dipakai: " .. weaponName(data.equippedWeapon)
 end
