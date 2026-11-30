@@ -26,8 +26,20 @@ local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
 local Weapons = require(Shared.Modules.Weapons)
 
-local MatchService = require(script.Parent.MatchService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+
+-- State yang dilaporkan ke `ProgressionRules`.
+--
+-- Dulu baris ini menanyakannya ke service match. Sejak alurnya dipecah jadi
+-- dua place, service ini CUMA hidup di place lobby -- dan di sana tidak ada
+-- match sama sekali, jadi tidak ada state yang bisa ditanyakan dan tidak ada
+-- service match untuk di-require.
+--
+-- Gerbangnya TIDAK dihapus, cuma dipenuhi secara tetap. Alasannya: aturan
+-- "upgrade hanya di lobby" tetap hidup di satu tempat (`ProgressionRules`,
+-- yang ada unit test-nya), dan kalau suatu saat progres dibuka lagi di tengah
+-- match, yang perlu diubah cuma baris ini -- bukan tiga pemanggil di bawah.
+local PROGRESSION_STATE = "Lobby"
 
 local ProgressionService = {}
 
@@ -87,7 +99,7 @@ local function onUpgrade(player: Player, rawId: unknown, rawPathId: unknown)
 	local price = Balance.upgradePrice(if save ~= nil then save.level else 1)
 
 	local ok, reason = ProgressionRules.canUpgrade(def, {
-		state = MatchService.getState(),
+		state = PROGRESSION_STATE,
 		data = data,
 	}, price, pathId)
 
@@ -152,7 +164,7 @@ local function onBuy(player: Player, rawId: unknown)
 
 	local def = Weapons[weaponId]
 	local ok, reason = ProgressionRules.canBuy(def, {
-		state = MatchService.getState(),
+		state = PROGRESSION_STATE,
 		data = data,
 	})
 
@@ -182,7 +194,7 @@ local function onCraft(player: Player, rawId: unknown)
 
 	local def = Weapons[weaponId]
 	local ok, reason = ProgressionRules.canCraft(def, {
-		state = MatchService.getState(),
+		state = PROGRESSION_STATE,
 		data = data,
 	})
 

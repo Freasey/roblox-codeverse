@@ -1,6 +1,18 @@
 --!strict
--- LobbyController.luau — UI lobby: pilih senjata, pilih kesulitan, Ready,
--- panel upgrade dan craft, dan panel pemilihan alur upgrade.
+-- LobbyController.luau — panel LOADOUT: pilih senjata yang dipakai, upgrade,
+-- beli, craft, dan panel pemilihan alur upgrade.
+--
+-- Tiga hal yang dulu ada di panel ini SUDAH PINDAH ke `RoomController`, dan
+-- bukan karena kerapian tata letak: ketiganya milik room, bukan milik pemain.
+--   * Tombol Ready -- sekarang siap berarti siap untuk ROOM, dan room bisa
+--     berisi orang dari server lobby lain.
+--   * Pilihan tingkat kesulitan -- sekarang ditentukan HOST saat membuat room,
+--     sekali, untuk semua anggotanya. Tidak ada lagi voting.
+--   * Baris "Match baru jalan kalau semua pemain siap" -- syaratnya bukan lagi
+--     semua pemain di server, melainkan semua anggota room.
+--
+-- Yang tersisa di sini murni milik satu pemain dan tidak dipengaruhi siapa pun:
+-- senjata mana yang dia pakai, dan progres permanennya.
 --
 -- Soal panel pemilihan alur: upgrade ke level `Balance.PATH_BRANCH_LEVEL`
 -- mengunci satu dari tiga alur SELAMANYA, jadi tombol Upgrade di baris senjata
@@ -32,15 +44,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Balance = require(Shared.Modules.Balance)
 local Config = require(Shared.Config)
-local Difficulties = require(Shared.Modules.Difficulties)
-local MatchRules = require(Shared.Modules.MatchRules)
 local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local Remotes = require(Shared.Remotes)
 local Weapons = require(Shared.Modules.Weapons)
 
-local MatchStore = require(script.Parent.MatchStore)
-local ProfileStore = require(script.Parent.ProfileStore)
-local UiKit = require(script.Parent.UiKit)
+local ProfileStore = require(script.Parent.Parent.Common.ProfileStore)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local LobbyController = {}
 
@@ -59,9 +68,10 @@ local ROW_HEIGHT = 66
 -- Sekarang tiap bagian menyumbang tingginya sendiri dan posisinya diturunkan
 -- dari bagian di atasnya, jadi menambah senjata keempat menggeser semuanya
 -- alih-alih menumpuknya.
-local ROWS_TOP = 120
+-- Turun dari 120 ke 72: bagian "Tingkat kesulitan" yang dulu menempati
+-- y=52..96 sudah tidak ada di panel ini.
+local ROWS_TOP = 72
 local HINT_HEIGHT = 26
-local READY_HEIGHT = 24
 local SECTION_GAP = 6
 local PANEL_PAD = 12
 
@@ -69,7 +79,6 @@ local PANEL_PAD = 12
 -- tabel Luau tidak dijamin, jadi tanpa daftar ini susunan tombol bisa berbeda
 -- tiap kali client dibuka.
 local WEAPON_ORDER = { "weapon_starter", "weapon_ranged", "weapon_boss_a" }
-local DIFFICULTY_ORDER = { "normal", "hard" }
 
 type WeaponRow = {
 	root: Frame,
@@ -97,7 +106,7 @@ type PathCard = {
 -- daftar ini panel lobby ikut menampilkan penolakan pembelian toko — di state
 -- yang panelnya sendiri sudah disembunyikan.
 local OWN_ACTIONS: { [string]: true } = {
-	SelectLoadout = true,
+	SetRoomLoadout = true,
 	UpgradeWeapon = true,
 	BuyWeapon = true,
 	CraftWeapon = true,
@@ -115,14 +124,10 @@ local noticeUntil = 0
 
 local gui: ScreenGui? = nil
 local panel: Frame? = nil
-local readyButton: TextButton? = nil
 local hintLabel: TextLabel? = nil
 local statusLabel: TextLabel? = nil
 local weaponRows: { [string]: WeaponRow } = {}
-local difficultyButtons: { [string]: TextButton } = {}
 
-local isReady = false
-local selectedDifficulty = "normal"
 local started = false
 
 -- Jumlah kartu dan jumlah baris tingkat yang harus DIBUAT, diambil dari seluruh
@@ -145,8 +150,7 @@ local function build()
 	-- `ROW_HEIGHT` sudah memuat jarak 8px antar baris, jadi dasar baris terakhir
 	-- adalah tempat petunjuk boleh mulai.
 	local hintTop = ROWS_TOP + #WEAPON_ORDER * ROW_HEIGHT
-	local readyTop = hintTop + HINT_HEIGHT + SECTION_GAP
-	local height = readyTop + READY_HEIGHT + PANEL_PAD
+	local height = hintTop + HINT_HEIGHT + SECTION_GAP + PANEL_PAD
 	local frame = UiKit.panel(
 		screen,
 		"Panel",
@@ -155,7 +159,7 @@ local function build()
 	)
 
 	local title =
-		UiKit.label(frame, "Title", UDim2.fromOffset(14, 10), UDim2.fromOffset(312, 20), "Lobby")
+		UiKit.label(frame, "Title", UDim2.fromOffset(14, 10), UDim2.fromOffset(312, 20), "Loadout")
 	title.Font = Enum.Font.GothamBold
 
 	local status =
@@ -163,49 +167,11 @@ local function build()
 	status.TextSize = 13
 	status.TextColor3 = UiKit.COLOR_WARN
 
-	-- Kesulitan -------------------------------------------------------------
-	local difficultyTitle = UiKit.label(
-		frame,
-		"DifficultyTitle",
-		UDim2.fromOffset(14, 52),
-		UDim2.fromOffset(312, 16),
-		"Tingkat kesulitan"
-	)
-	difficultyTitle.TextSize = 12
-	difficultyTitle.TextColor3 = UiKit.COLOR_MUTED
-
-	local buttonWidth = (312 - 8) // #DIFFICULTY_ORDER
-	for index, difficultyId in DIFFICULTY_ORDER do
-		local def = Difficulties[difficultyId]
-		if def == nil then
-			continue
-		end
-		local button = UiKit.button(
-			frame,
-			difficultyId,
-			UDim2.fromOffset(14 + (index - 1) * (buttonWidth + 8), 70),
-			UDim2.fromOffset(buttonWidth, 26),
-			def.name
-		)
-		button.Activated:Connect(function()
-			if not button.Active then
-				return
-			end
-			selectedDifficulty = difficultyId
-			-- Senjata dan kesulitan dikirim bersama karena tabel bagian 3.6
-			-- memaku `SelectLoadout` menerima dua argumen sekaligus.
-			local data = ProfileStore.get()
-			local weaponId = if data ~= nil then data.equippedWeapon else "weapon_starter"
-			Remotes.Events.SelectLoadout:FireServer(weaponId, difficultyId)
-		end)
-		difficultyButtons[difficultyId] = button
-	end
-
 	-- Senjata ---------------------------------------------------------------
 	local weaponTitle = UiKit.label(
 		frame,
 		"WeaponTitle",
-		UDim2.fromOffset(14, 102),
+		UDim2.fromOffset(14, 52),
 		UDim2.fromOffset(312, 16),
 		"Senjata"
 	)
@@ -243,7 +209,10 @@ local function build()
 			if not equip.Active then
 				return
 			end
-			Remotes.Events.SelectLoadout:FireServer(weaponId, selectedDifficulty)
+			-- Satu argumen sekarang, bukan dua. Kesulitan tidak lagi ikut
+			-- dikirim di sini karena bukan pemain ini yang menentukannya --
+			-- host room yang menentukannya, sekali, untuk semua anggotanya.
+			Remotes.Events.SetRoomLoadout:FireServer(weaponId)
 		end)
 
 		local action =
@@ -276,7 +245,7 @@ local function build()
 		}
 	end
 
-	-- Ready -----------------------------------------------------------------
+	-- Petunjuk ---------------------------------------------------------------
 	local hint = UiKit.label(
 		frame,
 		"Hint",
@@ -288,26 +257,10 @@ local function build()
 	hint.TextWrapped = true
 	hint.TextColor3 = UiKit.COLOR_MUTED
 
-	local button = UiKit.button(
-		frame,
-		"Ready",
-		UDim2.fromOffset(14, readyTop),
-		UDim2.fromOffset(312, READY_HEIGHT),
-		"Ready"
-	)
-	button.Activated:Connect(function()
-		if not button.Active then
-			return
-		end
-		isReady = not isReady
-		Remotes.Events.SetReady:FireServer(isReady)
-	end)
-
 	screen.Parent = localPlayer:WaitForChild("PlayerGui")
 
 	gui = screen
 	panel = frame
-	readyButton = button
 	hintLabel = hint
 	statusLabel = status
 end
@@ -363,71 +316,33 @@ end
 
 local function render()
 	local frame = panel
-	local button = readyButton
 	local hint = hintLabel
 	local status = statusLabel
-	if frame == nil or button == nil or hint == nil or status == nil then
+	if frame == nil or hint == nil or status == nil then
 		return
 	end
 
-	local stateName = MatchStore.getStateName()
-	-- Daftar state-nya dari MatchRules, daftar yang sama yang dipakai server
-	-- untuk menolak `SelectLoadout`. Tombol Equip yang hidup di state yang
-	-- ditolak server, atau mati di fase `Loadout` yang justru dibuat untuk
-	-- menekannya, dua-duanya terlihat seperti tombol rusak.
-	local canSelect = MatchRules.canSelectLoadout(stateName)
-	-- Disimpan sebagai boolean, bukan dibandingkan ulang di bawah: gerbang
-	-- `return` berikutnya membandingkan `stateName` dengan satu literal, dan
-	-- itu membuat Luau menyempitkan tipenya jadi `"Countdown"` untuk SELURUH
-	-- sisa fungsi -- lalu perbandingan dengan "Loadout" di baris petunjuk
-	-- ditolak type checker sebagai perbandingan yang tidak mungkin.
-	local inCountdown = stateName == "Countdown"
-	-- Panel tetap terlihat sepanjang Loadout dan Countdown. Loadout adalah
-	-- satu-satunya fase yang gunanya memilih di panel ini, jadi panel yang
-	-- hilang di situ membuat fasenya tidak ada artinya.
-	frame.Visible = canSelect or inCountdown
-
-	if not canSelect and not inCountdown then
-		-- Match sudah jalan: Ready dari match sebelumnya tidak boleh terbawa,
-		-- kalau tidak pemain yang kembali ke lobby langsung dianggap siap
-		-- tanpa menekan apa pun.
-		isReady = false
-		return
-	end
+	-- `stateName` dulu dibaca dari `MatchStore`. Di place ini tidak ada match,
+	-- jadi state yang dilaporkan ke `ProgressionRules` selalu `ALLOWED_STATE`
+	-- -- konstanta milik modul itu sendiri, bukan literal "Lobby" yang ditulis
+	-- ulang di sini. Dua alasan memakai konstantanya:
+	--
+	--   * kalau namanya berubah, panel ini ikut berubah tanpa disentuh, dan
+	--   * membandingkan `stateName` dengan literal akan membuat Luau
+	--     menyempitkan tipenya untuk SELURUH sisa fungsi -- jebakan yang
+	--     sudah pernah memakan versi sebelumnya dari fungsi ini.
+	--
+	-- Gerbang `canSelect` dan `inCountdown` yang dulu ada di sini hilang
+	-- seluruhnya: tidak ada fase apa pun di place ini yang mengunci loadout.
+	local stateName = ProgressionRules.ALLOWED_STATE
 
 	local data = ProfileStore.get()
 	if data == nil then
 		status.Text = "Memuat data..."
-		UiKit.setButtonEnabled(button, false)
 		return
 	end
 
 	status.Text = string.format("Level %d · %d koin", data.level, data.coins)
-
-	-- Kesulitan: yang belum terbuka dimatikan, yang dipilih ditandai.
-	for difficultyId, difficultyButton in difficultyButtons do
-		local unlocked = ProfileStore.hasDifficulty(difficultyId)
-		UiKit.setButtonEnabled(difficultyButton, unlocked and canSelect)
-		local def = Difficulties[difficultyId]
-		local name = if def ~= nil then def.name else difficultyId
-		if not unlocked then
-			difficultyButton.Text = name .. " (terkunci)"
-		else
-			difficultyButton.Text = name
-		end
-
-		-- Yang TIDAK terpilih diredupkan; yang terpilih dibiarkan warna aksen
-		-- penuh. Penandanya warna, bukan karakter, karena versi sebelumnya
-		-- menempelkan "▸" di depan nama dan glyph itu tidak ada di font
-		-- Gotham milik Roblox: yang muncul di layar kotak kosong, dan kotak
-		-- kosong terbaca sebagai teks rusak, bukan sebagai penanda pilihan.
-		-- Titik tengah dan em dash di panel ini tampil benar, jadi batas
-		-- fontnya ada di antara Latin-1 dan bentuk geometri -- bukan sesuatu
-		-- yang bisa ditebak aman untuk karakter penanda berikutnya.
-		if unlocked and canSelect and difficultyId ~= selectedDifficulty then
-			difficultyButton.BackgroundColor3 = Color3.fromRGB(58, 86, 112)
-		end
-	end
 
 	-- Senjata.
 	--
@@ -453,17 +368,15 @@ local function render()
 		local equipped = data.equippedWeapon == weaponId
 		row.title.Text = if equipped then def.name .. " (dipakai)" else def.name
 		row.title.TextColor3 = if equipped then UiKit.COLOR_ACCENT else UiKit.COLOR_TEXT
-		UiKit.setButtonEnabled(
-			row.equip,
-			equippable[weaponId] ~= nil and not equipped and canSelect
-		)
+		-- Gerbang `canSelect` yang dulu ikut di sini dibuang: senjata boleh
+		-- diganti kapan saja selama pemain masih di place lobby, termasuk
+		-- sambil menunggu teman di dalam room. Yang mengunci loadout sekarang
+		-- keberangkatan itu sendiri -- sesudah teleport tidak ada remote mana
+		-- pun di place arena yang bisa menggantinya.
+		UiKit.setButtonEnabled(row.equip, equippable[weaponId] ~= nil and not equipped)
 
-		-- Upgrade, beli, dan craft tetap LOBBY SAJA, jadi tombolnya mati
-		-- sepanjang fase Loadout. Itu disengaja: ketiganya mengubah data
-		-- permanen, dan `ProgressionRules.ALLOWED_STATE` menolaknya di server
-		-- dengan alasan yang sama. Memilih alur upgrade permanen (nanti) di
-		-- bawah timer 20 detik adalah keputusan besar yang diambil terburu-buru.
-		-- Baris petunjuk di bawah yang memberitahu pemain kenapa.
+		-- Upgrade, beli, dan craft sekarang SELALU boleh di place ini: tidak
+		-- ada fase apa pun yang bisa menguncinya, karena tidak ada match.
 		local context: ProgressionRules.Context = { state = stateName, data = data }
 		if owned then
 			local level = ProfileStore.getWeaponLevel(weaponId) or 1
@@ -510,10 +423,6 @@ local function render()
 		end
 	end
 
-	-- Ready.
-	button.Text = if isReady then "Batal siap" else "Ready"
-	UiKit.setButtonEnabled(button, true)
-
 	if noticeText ~= nil and os.clock() >= noticeUntil then
 		noticeText = nil
 	end
@@ -524,16 +433,12 @@ local function render()
 		hint.TextColor3 = if noticeOk then UiKit.COLOR_GOOD else UiKit.COLOR_BAD
 	else
 		hint.TextColor3 = UiKit.COLOR_MUTED
-		if stateName == "Loadout" then
-			hint.Text = "Pilih senjata sekarang — terkunci setelah ini. "
-				.. "Upgrade-nya nanti di dalam match, tiap jeda wave."
-		elseif inCountdown then
-			hint.Text = "Semua pemain siap. Tekan lagi untuk membatalkan."
-		elseif isReady then
-			hint.Text = "Kamu siap. Menunggu pemain lain."
-		else
-			hint.Text = "Match baru jalan kalau semua pemain di server siap."
-		end
+		-- Satu kalimat saja sekarang, karena tidak ada lagi state yang bisa
+		-- membedakannya. Yang perlu diketahui pemain di panel ini cuma: apa
+		-- yang dia pilih di sini ikut dia ke arena, dan setelah berangkat
+		-- tidak bisa diganti.
+		hint.Text = "Senjata yang dipakai ikut ke arena dan terkunci "
+			.. "setelah berangkat. Upgrade-nya di dalam match, tiap jeda wave."
 	end
 end
 
@@ -546,14 +451,11 @@ function LobbyController.start()
 	build()
 	render()
 
-	MatchStore.onMatchState:Connect(render)
-	ProfileStore.onChanged:Connect(function(data)
-		-- Kesulitan yang dipilih diikutkan ke data server supaya pilihan
-		-- pemain tidak hilang saat dia rejoin.
-		if not ProfileStore.hasDifficulty(selectedDifficulty) then
-			selectedDifficulty = "normal"
-		end
-		local _ = data
+	-- `MatchStore.onMatchState` yang dulu memicu render hilang bersama match.
+	-- Satu-satunya hal yang bisa mengubah isi panel ini sekarang adalah data
+	-- pemain itu sendiri -- koin bertambah, senjata naik level, senjata baru
+	-- dibeli -- dan itu semua datang lewat `ProfileStore`.
+	ProfileStore.onChanged:Connect(function(_data)
 		render()
 	end)
 

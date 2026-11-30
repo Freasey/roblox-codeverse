@@ -197,73 +197,14 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
-	name = "kesulitan yang dipilih adalah yang paling mudah",
-	run = function()
-		-- Konservatif dengan sengaja: `hard` harus dibuka dulu per pemain, jadi
-		-- aturan yang mengambil yang lebih sulit bisa memaksa pemain ikut match
-		-- pada tingkat yang belum dia buka.
-		local picked = MatchRules.easiestDifficulty({ "hard", "normal" }, Difficulties)
-		assert(picked == "normal", string.format("dapat '%s', harus 'normal'", tostring(picked)))
-	end,
-})
-
-table.insert(cases, {
-	name = "pilihan tunggal dipakai apa adanya",
-	run = function()
-		assert(MatchRules.easiestDifficulty({ "hard" }, Difficulties) == "hard")
-		assert(MatchRules.easiestDifficulty({ "normal" }, Difficulties) == "normal")
-	end,
-})
-
-table.insert(cases, {
-	name = "id yang tidak dikenal diabaikan",
-	run = function()
-		-- Client bisa mengirim id apa saja; yang tidak ada di Difficulties
-		-- tidak boleh ikut dipertimbangkan.
-		local picked = MatchRules.easiestDifficulty({ "nightmare", "hard" }, Difficulties)
-		assert(picked == "hard", string.format("dapat '%s', harus 'hard'", tostring(picked)))
-	end,
-})
-
-table.insert(cases, {
-	name = "daftar kosong atau semuanya tidak dikenal menghasilkan nil",
-	run = function()
-		assert(MatchRules.easiestDifficulty({}, Difficulties) == nil, "kosong harus nil")
-		assert(
-			MatchRules.easiestDifficulty({ "nightmare" }, Difficulties) == nil,
-			"semua tak dikenal harus nil"
-		)
-	end,
-})
-
--- Fase loadout ---------------------------------------------------------------
-
-table.insert(cases, {
-	name = "loadout boleh diganti di Lobby dan Loadout, tidak di yang lain",
-	run = function()
-		assert(MatchRules.canSelectLoadout("Lobby"), "Lobby harus boleh")
-		assert(MatchRules.canSelectLoadout("Loadout"), "Loadout harus boleh")
-
-		-- Countdown ikut DITOLAK, dan itu titik penguncian yang sebenarnya:
-		-- 10 detik terakhir sebelum wave 1 bukan lagi waktu memilih, dan
-		-- `lockDifficulty` sudah jalan di batas itu.
-		for _, state in { "Countdown", "WaveActive", "Intermission", "Ended" } do
-			assert(not MatchRules.canSelectLoadout(state), state .. " harus ditolak")
-		end
-	end,
-})
-
-table.insert(cases, {
-	name = "state yang tidak dikenal ditolak, bukan diterima",
-	run = function()
-		-- Default-nya harus MENOLAK: state baru yang ditambahkan nanti tanpa
-		-- menyentuh daftar ini akan mengunci loadout, bukan membukanya diam-diam
-		-- di tengah match.
-		assert(not MatchRules.canSelectLoadout(""), "string kosong harus ditolak")
-		assert(not MatchRules.canSelectLoadout("loadout"), "huruf kecil harus ditolak")
-		assert(not MatchRules.canSelectLoadout("FaseBaru"), "state asing harus ditolak")
-	end,
-})
+-- Enam kasus yang dulu ada di sini DIHAPUS bersama fungsi yang diujinya
+-- (`easiestDifficulty` dan `canSelectLoadout`), 2026-11-30. Alasannya ada di
+-- komentar panjang di `MatchRules.luau`: yang satu mendamaikan pilihan
+-- kesulitan beberapa pemain -- sekarang cuma host yang memilih -- dan yang
+-- satu lagi menjaga kunci loadout per state, yang sekarang dijaga oleh
+-- ketiadaan remote-nya di place arena.
+--
+-- Penggantinya ada di `tests/RoomRules.spec.luau`: `canStart`, `canJoin`, dan
+-- `readTeleportPayload` menguji keputusan yang sama di tempat barunya.
 
 return cases

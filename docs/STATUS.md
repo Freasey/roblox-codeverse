@@ -9,7 +9,7 @@ informasinya ikut hilang.
 **kenyataan**. Kalau keduanya berbeda, dokumen ini yang benar — perbarui dia
 tiap kali ada milestone tutup atau ada hasil playtest.
 
-Terakhir diperbarui: 2026-10-25, tepat sesudah commit `1796f1c`.
+Terakhir diperbarui: 2026-11-30, tepat sesudah alurnya dipecah jadi dua place.
 
 ## 1. Ringkasan satu paragraf
 
@@ -30,6 +30,17 @@ karakter pemain. Yang spawn sekarang **avatar Roblox milik akun pemain**, apa
 adanya (bagian 4).
 M7 dan M8 belum disentuh. Sebagian besar
 perilaku game belum pernah dijalankan oleh seorang pemain.
+
+**Perubahan terbesar sejak itu mendarat 2026-11-30: alurnya dipecah jadi DUA
+place** (permintaan Daffa). Pemain sekarang masuk ke **place lobby** yang tidak
+punya arena sama sekali — di sana dia membuat room (dan memilih kesulitan
+sebagai host) atau ikut room orang lain dengan kode lima huruf, memilih
+senjatanya, lalu menekan siap. Begitu seluruh anggota room siap, host
+memberangkatkan dan semuanya di-teleport ke **server privat di place arena**,
+yang menunggu 20 detik lalu langsung menjalankan wave 1 — tanpa pilih senjata
+lagi, tanpa hitung mundur kedua. Room-nya sendiri tidak dimiliki server mana
+pun; dia catatan di MemoryStore, supaya host dan orang yang ikut tidak harus
+berada di server lobby yang sama. Rinciannya di bagian 4.
 
 **M6 kodenya sudah lengkap, buktinya belum.** Lima item M6 di
 `docs/DEVELOPMENT_PLAN.md`, dan empat di antaranya ternyata sudah terpasang
@@ -73,7 +84,7 @@ Penting dibedakan, karena ketiga lapis ini membuktikan hal yang berbeda:
 
 | Lapis | Cakupan | Status |
 | --- | --- | --- |
-| Unit test murni (`lune run tests/run`) | Modul murni di `src/shared/Modules/`: aturan toko, balance, boss, hit test, lane, match, progresi, rate limit, papan wave tertinggi, upgrade dalam match, sikap badan dan stamina | **303 test lulus** |
+| Unit test murni (`lune run tests/run`) | Modul murni di `src/shared/Modules/`: aturan toko, balance, boss, hit test, lane, match, progresi, rate limit, papan wave tertinggi, upgrade dalam match, sikap badan dan stamina | **328 test lulus** |
 | CI (lint, type check, build, test) | Seluruh repo tiap push | **hijau di `main`** |
 | Harness Studio (`lune run tests/studio/run`) | Boot server, spawn musuh, penolakan remote, HP dan warna Core, urutan waypoint, pembagian lane, serangan berulang ke base per tipe musuh, slot cincin, skala HP per wave, slow dan zona dan tanda alur upgrade, pendaftaran remote papan | **258 assertion lulus, 0 gagal, 22 di-skip** |
 | Playtest manusia (`docs/TEST_CASES.md`) | Semua yang butuh pemain sungguhan | **belum dijalankan** |
@@ -132,7 +143,7 @@ ditukar, dan alasannya ditulis di tempatnya masing-masing.
 
 ```bash
 cd "C:\Web Program\roblox-codeverse"
-lune run tests/run          # 303 unit test, beberapa detik
+lune run tests/run          # 328 unit test, beberapa detik
 lune run tests/studio/run   # harness Studio, ~130 detik
 ```
 
@@ -231,6 +242,66 @@ desain yang disengaja, bukan kelalaian.
 ## 4. Yang ter-ship tapi belum pernah terbukti jalan
 
 Jujur, karena ini mudah disalahpahami sebagai "sudah beres":
+
+- **ALUR DIPECAH JADI DUA PLACE (2026-11-30), dan belum pernah dijalankan satu
+  kali pun.** Ini perubahan struktural terbesar sejak repo ini ada, dan dia
+  **tidak bisa diuji di Studio sama sekali** — jadi tidak ada satu lapis
+  verifikasi pun di bawahnya selain type check, lint, dan 328 unit test.
+
+  **Bentuk alurnya sekarang:**
+
+  ```
+  place LOBBY                                   place ARENA (server privat)
+  ─────────────────────────────────────         ──────────────────────────────
+  masuk game → layar awal                       Warmup 20 dtk
+    buat room (host pilih kesulitan)              ↓
+    atau gabung room (ketik kode 5 huruf)       WaveActive ⇄ Intermission
+  panel loadout: pakai/upgrade/beli/craft         ↓
+  layar room: daftar anggota, siap               Ended → teleport balik ke lobby
+  host tekan Berangkat ──── teleport ──────────→
+  ```
+
+  **Apa yang berubah, dan kenapa:**
+
+  | Dulu | Sekarang | Alasan |
+  |---|---|---|
+  | Satu server, fase `Lobby` | Dua place | Pemain tidak lagi menunggu 335 tile dan 506 objek latar dibangun cuma untuk melihat tombol "Buat room" |
+  | `Lobby → Loadout 20 → Countdown 10` | `Warmup 20` | Senjata sudah dipilih sebelum berangkat; dua layar tunggu berurutan terbaca sebagai game yang macet |
+  | Kesulitan divoting semua pemain | Host menentukan saat membuat room | Room sudah terlanjur dibuat sebelum voting bisa terjadi |
+  | Siap = semua pemain di server | Siap = semua anggota room | Room bisa berisi orang dari server lobby yang berbeda |
+  | `SetReady` + `SelectLoadout` di place match | **Nol remote C → S** milik MatchService | Kunci loadout sekarang ditegakkan oleh ketiadaan jalurnya, bukan oleh pemeriksaan state |
+
+  **Room hidup di MemoryStore, bukan di server mana pun.** Itu inti rancangannya:
+  dua server Roblox tidak berbagi memori apa pun, jadi host dan orang yang mau
+  ikut room-nya belum tentu bisa saling melihat. Room jadi cuma catatan yang
+  boleh dibaca dan diubah server lobby mana pun, lewat `UpdateAsync` supaya dua
+  orang yang menekan Siap pada detik yang sama tidak saling menimpa. Tiap server
+  lobby membaca ulang room penghuninya sekali per detik, dan loop yang sama itu
+  juga yang memberangkatkan bagiannya masing-masing begitu status room berubah
+  jadi `launching`.
+
+  **Yang belum terbukti, dan daftarnya panjang:** reservasi server
+  (`ReserveServer`), teleport berangkat dengan muatan, pembacaan muatan di sisi
+  arena, teleport pulang, tabrakan kode room, room yang kadaluarsa di tengah
+  menunggu, host yang keluar lalu digantikan anggota terlama, dan pemain yang
+  gagal teleport. Tidak satu pun bisa dijalankan dari command line, dan tidak
+  satu pun bisa dijalankan di Studio.
+
+  **Dua ID place HARUS diisi tangan sebelum apa pun bisa jalan**:
+  `Config.LOBBY_PLACE_ID` dan `Config.ARENA_PLACE_ID`, dua-duanya masih `0`.
+  Keduanya diperiksa saat boot dan mengeluarkan warn yang menyebut persis apa
+  yang harus dilakukan — bukan saat tombol ditekan, karena tombol yang diam di
+  depan teman yang sudah menunggu adalah tempat terburuk untuk menemukan
+  konfigurasi yang belum diisi.
+
+  Satu kejutan Rojo yang sempat memakan waktu dan layak dicatat: **nama node di
+  project file yang sama dengan nama folder di disk membuat Rojo MENGGANDAKAN
+  folder itu, bukan menggabungkannya.** `"Services": { "$path": ... }` di bawah
+  node yang `$path`-nya sudah memuat folder `Services` menghasilkan DUA folder
+  `Services` di place yang jadi — yang satu tanpa service bersama di dalamnya,
+  dan `script.Parent.PlayerDataService` dari situ selalu nil. Itu sebabnya
+  folder bersama bernama `Common`, bukan `Services`.
+
 
 - **Seluruh lapisan tampilan dan gerak, dan belum satu baris pun dimainkan.**
   Diangkat dari `Gameplay.rbxl` pada 2026-10-26: enam belas file baru

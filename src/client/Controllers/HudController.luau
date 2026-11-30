@@ -14,7 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Bosses = require(ReplicatedStorage.Shared.Modules.Bosses)
 local Config = require(ReplicatedStorage.Shared.Config)
 local MatchStore = require(script.Parent.MatchStore)
-local UiKit = require(script.Parent.UiKit)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local HudController = {}
 

@@ -24,7 +24,7 @@ local Signal = require(Shared.Modules.Signal)
 
 local EnemyService = require(script.Parent.EnemyService)
 local MatchService = require(script.Parent.MatchService)
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 local Locker = require(script.Parent.Bosses.Locker)
 local Splitter = require(script.Parent.Bosses.Splitter)
 
@@ -308,14 +308,22 @@ function BossService.start()
 		if next == "WaveActive" then
 			return
 		end
-		if activeBossId ~= nil or next == "Lobby" then
+		if activeBossId ~= nil or next == "Ended" then
 			Locker.cleanup(lockerState)
 			broadcastBossState(false)
 			clearActive()
 		end
-		if next == "Lobby" then
-			matchMaterials = {}
-		end
+		-- `matchMaterials = {}` yang dulu ada di sini DIBUANG, dan itu BUKAN
+		-- kelalaian. Dulu dia jalan saat server kembali ke lobby, yaitu jauh
+		-- sesudah reward dibayar. Sekarang state terakhir adalah `Ended` --
+		-- dan `onStateChanged` untuk `Ended` ditembakkan SEBELUM
+		-- `onMatchEnded`, yang baru dipakai RewardService untuk membaca
+		-- material lewat `getMatchMaterials()`. Mengosongkannya di sini
+		-- berarti setiap material drop boss hilang tepat sebelum dibayarkan.
+		--
+		-- Tidak ada yang menggantikannya karena tidak ada yang perlu: server
+		-- privat ini mati sesudah satu match, jadi tidak ada match kedua yang
+		-- bisa mewarisi pembukuannya.
 	end)
 
 	Players.PlayerAdded:Connect(flushPending)

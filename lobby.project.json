@@ -1,0 +1,38 @@
+{
+  "name": "roblox-codeverse-lobby",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Packages": { "$path": "Packages" }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/lobby/server",
+        "Common": { "$path": "src/servercommon" }
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [20, 24, 34],
+        "OutdoorAmbient": [20, 24, 34],
+        "Brightness": 0,
+        "ClockTime": 0,
+        "GlobalShadows": false
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/lobby/client",
+          "Common": { "$path": "src/clientcommon" }
+        }
+      }
+    }
+  }
+}

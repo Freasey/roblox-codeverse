@@ -17,7 +17,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
-local UiKit = require(script.Parent.UiKit)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local GuideController = {}
 

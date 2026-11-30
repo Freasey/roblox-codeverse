@@ -43,16 +43,32 @@ jobs:
           # wally sama sekali.
           mkdir -p Packages
           rojo build default.project.json --output build/codeverse.rbxl
+          rojo build lobby.project.json --output build/codeverse-lobby.rbxl
 
       - name: Upload via Open Cloud
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
           PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+          LOBBY_PLACE_ID: ${{ vars.ROBLOX_LOBBY_PLACE_ID }}
         run: |
-          curl -fsSL --fail-with-body \
-            -X POST \
-            -H "x-api-key: ${ROBLOX_API_KEY}" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @build/codeverse.rbxl \
-            "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/${PLACE_ID}/versions?versionType=${{ inputs.versionType }}"
+          upload() {
+            curl -fsSL --fail-with-body \
+              -X POST \
+              -H "x-api-key: ${ROBLOX_API_KEY}" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @"$2" \
+              "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/$1/versions?versionType=${{ inputs.versionType }}"
+          }
+
+          upload "${PLACE_ID}" build/codeverse.rbxl
+
+          # Place lobby OPSIONAL di workflow ini, dan sengaja: repo ini sempat
+          # punya satu place saja, dan ID yang kedua baru ada setelah place
+          # lobby dipublish tangan sekali. Tanpa penjaga ini, publish arena
+          # yang sehat akan gagal gara-gara variabel yang belum diisi.
+          if [ -n "${LOBBY_PLACE_ID}" ]; then
+            upload "${LOBBY_PLACE_ID}" build/codeverse-lobby.rbxl
+          else
+            echo "ROBLOX_LOBBY_PLACE_ID belum diisi, place lobby TIDAK dipublish."
+          fi

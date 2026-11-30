@@ -17,8 +17,8 @@
 local Players = game:GetService("Players")
 
 local MatchStore = require(script.Parent.MatchStore)
-local ProfileStore = require(script.Parent.ProfileStore)
-local UiKit = require(script.Parent.UiKit)
+local ProfileStore = require(script.Parent.Parent.Common.ProfileStore)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local TutorialController = {}
 

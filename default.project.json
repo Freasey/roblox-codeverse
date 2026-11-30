@@ -2,37 +2,28 @@
   "name": "roblox-codeverse",
   "tree": {
     "$className": "DataModel",
-
     "ReplicatedStorage": {
-      "Shared": {
-        "$path": "src/shared"
-      },
-      "Packages": {
-        "$path": "Packages"
-      }
+      "Shared": { "$path": "src/shared" },
+      "Packages": { "$path": "Packages" }
     },
-
     "ServerScriptService": {
       "Server": {
-        "$path": "src/server"
+        "$path": "src/server",
+        "Common": { "$path": "src/servercommon" }
       }
     },
-
     "StarterPlayer": {
       "$properties": {
         "LoadCharacterAppearance": true,
         "AvatarJointUpgrade": "Disabled"
       },
-
       "StarterPlayerScripts": {
         "Client": {
-          "$path": "src/client"
+          "$path": "src/client",
+          "Common": { "$path": "src/clientcommon" }
         }
       },
-
-      "StarterCharacterScripts": {
-        "$path": "src/character"
-      }
+      "StarterCharacterScripts": { "$path": "src/character" }
     }
   }
 }

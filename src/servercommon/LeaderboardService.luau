@@ -35,9 +35,30 @@ local Difficulties = require(Shared.Modules.Difficulties)
 local LeaderboardRules = require(Shared.Modules.LeaderboardRules)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
+local Signal = require(Shared.Modules.Signal)
 local Types = require(Shared.Modules.Types)
 
-local MatchService = require(script.Parent.MatchService)
+-- Sumber keadaan match, DISUNTIK -- bukan di-require.
+--
+-- Service ini hidup di DUA place sekarang. Place arena memakainya untuk
+-- MENULIS (wave tertinggi dicatat saat match selesai atau saat peserta
+-- keluar), place lobby cuma memakainya untuk MEMBACA (panel papan skor). Yang
+-- menulis butuh tahu wave dan tingkat kesulitan yang sedang berjalan; yang
+-- membaca tidak punya match sama sekali untuk ditanyakan.
+--
+-- Di-require akan memaksa place lobby ikut memuat seluruh pohon service arena
+-- demi satu panel yang cuma membaca. Disuntik, place lobby tinggal tidak
+-- memanggil `setMatchSource` dan jalur tulisnya mati dengan sendirinya --
+-- pola yang sama dengan `CombatService.setGate` dan `WaveService.setBossHooks`.
+export type MatchSource = {
+	getState: () -> string,
+	isParticipant: (Player) -> boolean,
+	getWave: () -> number,
+	getDifficultyId: () -> string,
+	onMatchEnded: Signal.Signal<boolean, number, string, { number }>,
+}
+
+local matchSource: MatchSource? = nil
 
 local LeaderboardService = {}
 
@@ -270,50 +291,19 @@ function LeaderboardService.getBoard(difficultyId: string): { Entry }
 	return boards[difficultyId] or {}
 end
 
-function LeaderboardService.start()
-	if started then
-		return
-	end
-	started = true
-
-	-- Satu catatan per peserta yang MASIH TERHUBUNG. Peserta yang sudah keluar
-	-- sengaja dilewati: dia sudah dicatat saat keluar, dengan wave yang dia
-	-- capai saat itu, dan mencatatnya lagi di sini akan memberinya wave yang
-	-- dicapai orang lain setelah dia pergi. Aturan yang sama dipakai
-	-- RewardService untuk membayar reward, dan dua pembukuan yang memakai
-	-- aturan berbeda untuk match yang sama akan saling bertentangan di layar.
-	MatchService.onMatchEnded:Connect(
-		function(_won: boolean, waveReached: number, difficultyId: string, userIds: { number })
-			task.spawn(function()
-				for _, userId in userIds do
-					if Players:GetPlayerByUserId(userId) ~= nil then
-						record(userId, waveReached, difficultyId)
-					end
-				end
-			end)
-		end
-	)
-
-	-- Keluar di tengah match: dicatat sesuai wave saat dia keluar. Wave dan
-	-- tingkatnya DIBACA di sini, bukan di dalam thread yang di-spawn: thread
-	-- itu mulai jalan setelah handler ini selesai, dan saat itu match bisa
-	-- saja sudah dibatalkan (peserta terakhir keluar) sehingga wave-nya sudah
-	-- kembali 0.
+-- Jalur BACA: handler `GetLeaderboard` plus penyegaran berkala.
+--
+-- Dipisah dari `start()` karena dipasang di KEDUA place, sementara jalur tulis
+-- di bawah cuma ada di place arena. Dan dia WAJIB terpasang di mana pun
+-- service ini hidup: RemoteFunction yang ada tapi tidak punya handler membuat
+-- client yang memanggilnya menggantung selamanya -- tanpa error, tanpa
+-- timeout, dan tanpa petunjuk apa pun di layar (lihat LB-00).
+local function installReadHandler()
+	-- Jatah rate limit pemain dibuang saat dia pergi. Ditaruh di sini, bukan di
+	-- jalur tulis, supaya place lobby -- yang tidak punya jalur tulis -- tidak
+	-- menumpuk entri untuk pemain yang sudah lama keluar.
 	Players.PlayerRemoving:Connect(function(player)
 		RateLimit.forget(limiter, player.UserId)
-		-- Namanya sengaja TIDAK dibuang dari cache. Dia masih benar setelah
-		-- pemainnya keluar, dan justru di sinilah dia paling dibutuhkan:
-		-- `record` di bawah jalan sesudah pemainnya pergi, jadi membuangnya
-		-- berarti satu panggilan web untuk mencari nama yang baru saja ada di
-		-- tangan.
-
-		local state = MatchService.getState()
-		if state == "Lobby" or not MatchService.isParticipant(player) then
-			return
-		end
-		local wave = MatchService.getWave()
-		local difficultyId = MatchService.getDifficultyId()
-		task.spawn(record, player.UserId, wave, difficultyId)
 	end)
 
 	-- Kena throttle dibalas `nil`, tingkat yang tidak dikenal juga. Dua-duanya
@@ -343,6 +333,74 @@ function LeaderboardService.start()
 			task.wait(REFRESH_INTERVAL)
 		end
 	end)
+end
+
+-- Dipanggil HANYA oleh place arena, sebelum `start()`. Place lobby sengaja
+-- tidak memanggilnya, dan itulah yang mematikan jalur tulis di sana.
+function LeaderboardService.setMatchSource(source: MatchSource)
+	matchSource = source
+end
+
+function LeaderboardService.start()
+	if started then
+		return
+	end
+	started = true
+
+	local source = matchSource
+	if source == nil then
+		-- Place lobby: tidak ada match untuk dicatat, jadi yang terpasang cuma
+		-- jalur baca. Panel papan skor tetap hidup, dan itu memang seluruh
+		-- gunanya service ini di sana.
+		installReadHandler()
+		print(
+			string.format(
+				"[LeaderboardService] siap (baca saja), %d baris per tingkat",
+				LeaderboardRules.MAX_ENTRIES
+			)
+		)
+		return
+	end
+
+	-- Satu catatan per peserta yang MASIH TERHUBUNG. Peserta yang sudah keluar
+	-- sengaja dilewati: dia sudah dicatat saat keluar, dengan wave yang dia
+	-- capai saat itu, dan mencatatnya lagi di sini akan memberinya wave yang
+	-- dicapai orang lain setelah dia pergi. Aturan yang sama dipakai
+	-- RewardService untuk membayar reward, dan dua pembukuan yang memakai
+	-- aturan berbeda untuk match yang sama akan saling bertentangan di layar.
+	source.onMatchEnded:Connect(
+		function(_won: boolean, waveReached: number, difficultyId: string, userIds: { number })
+			task.spawn(function()
+				for _, userId in userIds do
+					if Players:GetPlayerByUserId(userId) ~= nil then
+						record(userId, waveReached, difficultyId)
+					end
+				end
+			end)
+		end
+	)
+
+	-- Keluar di tengah match: dicatat sesuai wave saat dia keluar. Wave dan
+	-- tingkatnya DIBACA di sini, bukan di dalam thread yang di-spawn: thread
+	-- itu mulai jalan setelah handler ini selesai, dan saat itu match bisa
+	-- saja sudah dibatalkan (peserta terakhir keluar) sehingga wave-nya sudah
+	-- kembali 0.
+	--
+	-- Nama pemain sengaja TIDAK dibuang dari cache di sini. Dia masih benar
+	-- setelah pemainnya keluar, dan justru di sinilah dia paling dibutuhkan:
+	-- `record` jalan sesudah pemainnya pergi, jadi membuangnya berarti satu
+	-- panggilan web untuk mencari nama yang baru saja ada di tangan.
+	Players.PlayerRemoving:Connect(function(player)
+		local state = source.getState()
+		if state == "Lobby" or not source.isParticipant(player) then
+			return
+		end
+		local wave = source.getWave()
+		local difficultyId = source.getDifficultyId()
+		task.spawn(record, player.UserId, wave, difficultyId)
+	end)
+
+	installReadHandler()
 
 	print(
 		string.format(

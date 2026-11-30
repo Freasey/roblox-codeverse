@@ -36,7 +36,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local MoveRules = require(ReplicatedStorage.Shared.Modules.MoveRules)
 local Poses = require(ReplicatedStorage.Shared.Modules.Poses)
-local UiKit = require(script.Parent.UiKit)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local CharacterAnimatorController = {}
 

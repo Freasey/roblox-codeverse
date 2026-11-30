@@ -34,8 +34,33 @@ local EVENT_NAMES = {
 	-- `ShopState` disiarkan ke semua -- satu payload untuk dua sifat yang
 	-- berbeda berarti salah satunya pasti salah alamat.
 	"MatchUpgradeState",
-	"SetReady", -- C -> S: boolean
-	"SelectLoadout", -- C -> S: weaponId, difficultyId
+	-- Room (place lobby)
+	--
+	-- Semuanya RemoteEvent, tidak satu pun RemoteFunction, dan itu disengaja.
+	-- Membuat room memanggil `TeleportService:ReserveServer` yang YIELD lewat
+	-- jaringan; dibungkus RemoteFunction, client menggantung tanpa batas waktu
+	-- tiap kali Roblox lambat menjawab, dan pemain melihat tombol beku tanpa
+	-- tahu apakah room-nya jadi atau tidak. Sebagai Event, balasan datang
+	-- lewat `RoomState` (berhasil) atau `ActionResult` (ditolak) -- dua jalur
+	-- yang sudah ada dan sudah ditangani client.
+	--
+	-- Remote ini dibuat di KEDUA place. Di place arena tidak ada yang
+	-- memanggilnya dan tidak ada handler-nya, dan itu aman justru karena
+	-- semuanya Event: event tanpa handler jatuh ke tanah tanpa akibat,
+	-- sedangkan RemoteFunction tanpa handler membekukan pemanggilnya selamanya
+	-- (lihat catatan `GetLeaderboard` di bawah).
+	"CreateRoom", -- C -> S: difficultyId
+	"JoinRoom", -- C -> S: kode room
+	"LeaveRoom", -- C -> S: tanpa argumen
+	"SetRoomReady", -- C -> S: boolean
+	"SetRoomLoadout", -- C -> S: weaponId
+	"StartRoom", -- C -> S: tanpa argumen, cuma host yang dilayani
+	-- S -> C, PER PEMAIN: snapshot room yang sedang dia tempati, atau nil
+	-- kalau dia sedang tidak di room mana pun. Dikirim utuh tiap kali ada
+	-- perubahan, bukan sebagai selisih: room paling besar cuma empat anggota,
+	-- dan snapshot utuh menghapus seluruh kelas bug "client dan server beda
+	-- pendapat soal siapa yang sudah Ready".
+	"RoomState",
 
 	-- Gerak (Soal 4)
 	--

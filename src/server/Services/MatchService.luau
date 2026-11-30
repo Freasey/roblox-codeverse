@@ -1,21 +1,30 @@
 --!strict
 -- MatchService.luau — state machine match (docs/DEVELOPMENT_PLAN.md bagian 3.3).
 --
---   Lobby -> Loadout (20 dtk) -> Countdown (10 dtk) -> WaveActive <-> Intermission (20 dtk) -> Ended -> Lobby
---              |                     |                     |
---              +-- batal Ready ------+                     +-> Ended (core HP 0)
---                     (kembali ke Lobby)
+--   Warmup (20 dtk) -> WaveActive <-> Intermission (20 dtk) -> Ended -> balik ke lobby
+--                                          |
+--                                          +-> Ended (core HP 0)
 --
--- `Loadout` adalah fase memilih senjata, dan dia ada supaya pilihan itu punya
--- tempatnya sendiri: sesudah fase ini loadout TERKUNCI sampai match selesai,
--- termasuk saat Intermission. Alasannya ganti senjata di tengah wave berarti
--- damage berubah tanpa biaya apa pun -- dan dengan alur upgrade permanen
--- (ARENA_REDESIGN.md bagian 3), bebas tukar senjata tiap wave membuat pilihan
--- alur tidak ada artinya.
+-- Server ini adalah SERVER PRIVAT yang dipesan satu room. Semua yang ada di
+-- sini sudah memilih senjata dan sudah menekan siap di place lobby, lalu
+-- di-teleport bersama-sama. Itu yang menghapus tiga fase lama sekaligus:
 --
--- Pemain yang tidak memilih sampai waktunya habis memakai senjata terakhirnya.
--- Itu tidak butuh satu baris kode pun: `data.equippedWeapon` permanen, jadi
--- tidak memilih berarti tidak mengubahnya.
+--   * `Lobby` -- tidak ada lagi lobby di place ini. Server ini lahir untuk
+--     satu match dan mati setelahnya.
+--   * `Loadout` -- senjata sudah dipilih sebelum berangkat. Pilihannya ikut
+--     dalam muatan teleport, dibaca di `applyTeleportPayload` di bawah.
+--   * `Countdown` -- `Warmup` sudah jadi satu-satunya jeda sebelum wave 1,
+--     dan dua layar tunggu berurutan cuma membuat orang mengira game-nya
+--     macet.
+--
+-- `Warmup` BUKAN sekadar nama baru untuk `Countdown`. Dia ada karena teleport
+-- tidak menurunkan semua orang bersamaan: pemain terakhir bisa mendarat
+-- beberapa detik setelah yang pertama, dan dia tetap butuh waktu melihat
+-- arenanya. Panjangnya dipegang `RoomRules.WARMUP_SECONDS` supaya place lobby
+-- bisa menampilkan angka yang SAMA sebelum pemain berangkat.
+--
+-- Loadout tetap TERKUNCI selama match, sama seperti dulu, tapi sekarang itu
+-- gratis: tidak ada satu pun remote di place ini yang bisa menggantinya.
 --
 -- Service ini memegang state, nomor wave, kesulitan yang dikunci, dan
 -- `participants`. Service lain TIDAK BOLEH mengubah state langsung; mereka
@@ -31,15 +40,15 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
 
 local Shared = ReplicatedStorage.Shared
 local Balance = require(Shared.Modules.Balance)
 local Config = require(Shared.Config)
 local Difficulties = require(Shared.Modules.Difficulties)
-local MatchRules = require(Shared.Modules.MatchRules)
 local ProgressionRules = require(Shared.Modules.ProgressionRules)
-local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
+local RoomRules = require(Shared.Modules.RoomRules)
 local Signal = require(Shared.Modules.Signal)
 local Types = require(Shared.Modules.Types)
 local Waves = require(Shared.Modules.Waves)
@@ -48,19 +57,17 @@ local Weapons = require(Shared.Modules.Weapons)
 local CoreService = require(script.Parent.CoreService)
 local EnemyService = require(script.Parent.EnemyService)
 local MapService = require(script.Parent.MapService)
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 
 local MatchService = {}
 
-export type State = "Lobby" | "Loadout" | "Countdown" | "WaveActive" | "Intermission" | "Ended"
+export type State = "Warmup" | "WaveActive" | "Intermission" | "Ended"
 
--- 20 detik, batas atas rentang 15-20 di rancangan. Dipilih yang atas karena
--- fase ini harus cukup untuk EMPAT pemain membaca tiga baris senjata dan
--- memilih, bukan cuma satu; dan karena satu-satunya biaya dari terlalu panjang
--- adalah menunggu, sementara biaya dari terlalu pendek adalah pemain masuk
--- match dengan senjata yang bukan pilihannya.
-MatchService.LOADOUT_SECONDS = 20
-MatchService.COUNTDOWN_SECONDS = 10
+-- Angkanya milik `RoomRules`, bukan file ini, dan itu bukan kerapian: place
+-- lobby menampilkan "match mulai 20 detik setelah mendarat" sebelum pemain
+-- menekan berangkat, dan dua angka yang ditulis di dua tempat akan berbeda
+-- pada hari seseorang mengubah salah satunya.
+MatchService.WARMUP_SECONDS = RoomRules.WARMUP_SECONDS
 MatchService.INTERMISSION_SECONDS = 20
 MatchService.ENDED_SECONDS = 10
 
@@ -80,9 +87,9 @@ MatchService.onWaveReward = Signal.new() :: Signal.Signal<number, number>
 -- Match selesai: (menang, wave yang dicapai, id kesulitan, daftar UserId peserta).
 MatchService.onMatchEnded = Signal.new() :: Signal.Signal<boolean, number, string, { number }>
 
-local state: State = "Lobby"
+local state: State = "Warmup"
 local wave = 0
-local timer = 0
+local timer = MatchService.WARMUP_SECONDS
 
 -- `participants` memakai UserId, BUKAN objek Player: objek Player hilang saat
 -- pemain disconnect, jadi set yang berisi objek tidak bisa lagi dipakai untuk
@@ -90,15 +97,19 @@ local timer = 0
 local participants: { [number]: boolean } = {}
 local participantCount = 0
 
+-- Kesulitan datang dari muatan teleport, dan dikunci oleh pemain PERTAMA yang
+-- membawa muatan sah. Sesudah itu muatan pemain lain tidak lagi mengubahnya.
+--
+-- Kenapa yang pertama, bukan host: host bisa saja belum mendarat saat pemain
+-- lain sudah di sini, dan menunggu dia berarti wave 1 bisa jalan dengan
+-- kesulitan default kalau koneksinya lambat. Semua anggota room membawa
+-- muatan yang SAMA (`RoomRules.buildTeleportPayload` membuatnya sekali untuk
+-- seluruh room), jadi siapa pun yang sampai duluan membawa jawaban yang sama.
 local difficultyId = "normal"
-local ready: { [number]: boolean? } = {}
-local selectedDifficulty: { [number]: string } = {}
+local difficultyLocked = false
 
 local started = false
 local ticker: thread? = nil
-
--- 2 panggilan per detik untuk remote selain Attack (bagian 3.6).
-local limiter = RateLimit.newRegistry({ SetReady = 2, SelectLoadout = 2 }, 2)
 
 local function getDifficulty(): Types.DifficultyDef
 	return Difficulties[difficultyId] or Difficulties.normal
@@ -166,9 +177,13 @@ local function lobbyPoint(): Vector3?
 	return nil
 end
 
--- Tempatkan karakter sesuai apakah pemainnya peserta match atau bukan
--- (bagian 3.3). Pemain yang bukan peserta ditahan di lobby: dia tidak
--- dipindahkan ke arena dan `Attack`-nya ditolak gerbang di bawah.
+-- Tempatkan karakter di arena.
+--
+-- Cabang "ditahan di lobby" yang dulu ada di sini SUDAH TIDAK BERLAKU: place
+-- ini server privat milik satu room, jadi tidak ada pemain yang bukan peserta
+-- dan tidak ada lobby untuk menahannya. Titik lobby tetap dipakai sebagai
+-- CADANGAN kalau arena gagal dibangun -- lebih baik berdiri di petak kosong
+-- daripada jatuh tanpa henti.
 function MatchService.placeCharacter(player: Player)
 	local character = player.Character
 	if character == nil then
@@ -180,56 +195,92 @@ function MatchService.placeCharacter(player: Player)
 		end
 	end
 
-	local inMatch = state ~= "Lobby" and participants[player.UserId] == true
-	local target = if inMatch then spawnPoint() else lobbyPoint() or spawnPoint()
+	local target = spawnPoint() or lobbyPoint()
 	if target ~= nil then
 		character:PivotTo(CFrame.new(target))
 	end
 end
 
--- Syarat masuk Countdown (bagian 3.3): SEMUA pemain di server menekan Ready,
--- minimal satu pemain.
-local function everyoneReady(): boolean
-	local players = Players:GetPlayers()
-	if #players == 0 then
-		return false
+-- Terapkan muatan teleport yang dibawa satu pemain.
+--
+-- Dipanggil per pemain yang masuk, bukan sekali untuk server, karena tiap
+-- pemain datang dengan muatannya sendiri dan datangnya tidak bersamaan.
+--
+-- Senjata TETAP DIVALIDASI di sini walaupun muatannya dibuat server kita
+-- sendiri. Bukan karena curiga pada server lobby, melainkan karena pemain bisa
+-- sampai ke place ini lewat jalan yang tidak lewat sana sama sekali: link
+-- langsung, rejoin ke server yang reservasinya sudah basi, atau muatan yang
+-- dibuat untuk match lain. Yang tidak lolos jatuh ke senjata yang tersimpan di
+-- datanya -- diam-diam dan tanpa menghalangi dia bermain, karena di titik ini
+-- dia sudah berdiri di arena dan tidak punya layar lain untuk dikirimi pesan.
+local function applyTeleportPayload(player: Player)
+	local ok, joinData = pcall(function()
+		return player:GetJoinData()
+	end)
+	if not ok or type(joinData) ~= "table" then
+		return
 	end
-	for _, player in players do
-		if not ready[player.UserId] then
-			return false
-		end
+
+	local payload = RoomRules.readTeleportPayload((joinData :: any).TeleportData)
+	if payload == nil then
+		return
 	end
-	return true
+
+	if not difficultyLocked and Difficulties[payload.difficultyId] ~= nil then
+		difficultyId = payload.difficultyId
+		difficultyLocked = true
+		print(string.format("[MatchService] room %s, kesulitan %s", payload.roomCode, difficultyId))
+	end
+
+	local weaponId = payload.loadout[tostring(player.UserId)]
+	if weaponId == nil then
+		return
+	end
+
+	-- `waitFor`, bukan `get`: data pemain dimuat lewat DataStore yang yield,
+	-- dan pemain yang baru teleport hampir selalu sampai di sini lebih dulu.
+	local data = PlayerDataService.waitFor(player)
+	if data == nil then
+		return
+	end
+
+	-- Pintu yang sama dengan yang dipakai CombatService saat menghitung
+	-- damage. Senjata yang lolos di sini dijamin tidak jatuh ke starter nanti.
+	local owned = ProgressionRules.ownedWeapons(data, Weapons, Config.DEV_ALL_WEAPONS)
+	if Weapons[weaponId] == nil or owned[weaponId] == nil then
+		warn(
+			string.format(
+				"[MatchService] %s membawa senjata %s yang tidak dia miliki, dipakai senjata tersimpannya",
+				player.Name,
+				tostring(weaponId)
+			)
+		)
+		return
+	end
+
+	PlayerDataService.update(player, function(d)
+		d.equippedWeapon = weaponId
+	end)
 end
 
-local function lockDifficulty()
-	-- Dipanggil saat MENINGGALKAN `Loadout`, bukan saat masuk ke sana.
-	--
-	-- Dulu dipanggil saat semua pemain Ready, karena Countdown langsung
-	-- menyusul. Sekarang ada 20 detik di antaranya, dan `SelectLoadout`
-	-- membawa `difficulty` sekaligus senjata -- jadi mengunci di awal fase
-	-- berarti tingkat yang dipilih pemain DI DALAM fase itu diabaikan tanpa
-	-- pesan apa pun, sementara senjatanya diterima. Satu remote, dua argumen,
-	-- dan cuma satu yang berlaku: tidak ada cara pemain menebaknya.
-	--
-	-- Pilihan beberapa pemain bisa berbeda;
-	-- MatchRules.easiestDifficulty mengambil yang paling mudah, dan alasannya
-	-- ada di modul itu.
-	local ids: { string } = {}
-	for _, player in Players:GetPlayers() do
-		local chosen = selectedDifficulty[player.UserId]
-		if chosen ~= nil then
-			table.insert(ids, chosen)
-		end
+-- Pemain ini ikut match. Dipanggil saat dia masuk, bukan saat Warmup habis:
+-- teleport menurunkan orang satu per satu, dan `beginMatch` yang dulu menyapu
+-- `Players:GetPlayers()` sekali akan melewatkan siapa pun yang mendarat
+-- setelahnya.
+local function enroll(player: Player)
+	if participants[player.UserId] then
+		return
 	end
-	difficultyId = MatchRules.easiestDifficulty(ids, Difficulties) or "normal"
+	participants[player.UserId] = true
+	participantCount += 1
 end
 
 local function beginMatch()
-	clearParticipants()
+	-- `clearParticipants()` yang dulu ada di sini DIBUANG: peserta sudah
+	-- didaftarkan satu per satu saat mereka mendarat (`enroll`), dan menyapu
+	-- ulang di sini akan menghapus siapa pun yang teleportnya masih di jalan.
 	for _, player in Players:GetPlayers() do
-		participants[player.UserId] = true
-		participantCount += 1
+		enroll(player)
 	end
 
 	CoreService.reset()
@@ -270,61 +321,82 @@ local function endMatch(won: boolean)
 	)
 end
 
-local function returnToLobby()
-	wave = 0
-	timer = 0
+-- Pulang ke place lobby.
+--
+-- Server ini tidak punya state `Lobby` untuk dituju: dia server privat milik
+-- satu room, dan sesudah layar hasil tidak ada lagi yang bisa dilakukan di
+-- sini. Jadi yang terjadi bukan reset melainkan teleport balik, dan server ini
+-- ditinggal kosong sampai Roblox menutupnya sendiri.
+--
+-- Gagal teleport TIDAK dibiarkan diam. Pemain yang gagal akan berdiri di arena
+-- kosong tanpa tahu kenapa, jadi dia diberi tahu lewat `ActionResult` -- jalur
+-- yang sudah ada dan sudah ditampilkan client.
+local function returnToLobbyPlace()
 	-- participants baru dikosongkan di sini, bukan saat Ended: RewardService
 	-- dan layar hasil masih membutuhkannya selama state Ended (bagian 3.3).
 	clearParticipants()
-	table.clear(ready)
 	EnemyService.setRunning(false)
 	EnemyService.clearAll()
-	setState("Lobby")
+
+	local players = Players:GetPlayers()
+	if #players == 0 then
+		return
+	end
+
+	if Config.LOBBY_PLACE_ID <= 0 then
+		warn(
+			"[MatchService] Config.LOBBY_PLACE_ID belum diisi, pemain tidak bisa dipulangkan. "
+				.. "Isi ID place lobby sesudah publish (lihat src/shared/Config.luau)."
+		)
+		return
+	end
+
+	local ok, err = pcall(function()
+		TeleportService:TeleportAsync(Config.LOBBY_PLACE_ID, players)
+	end)
+	if not ok then
+		warn(string.format("[MatchService] teleport pulang gagal: %s", tostring(err)))
+		for _, player in players do
+			Remotes.Events.ActionResult:FireClient(player, {
+				action = "ReturnToLobby",
+				ok = false,
+				reason = "Gagal kembali ke lobby. Keluar lalu masuk lagi dari menu utama.",
+			})
+		end
+	end
 end
 
--- Semua peserta keluar di tengah match. Rencana development menyerahkan ini ke
--- implementasi dan menyebut konsekuensinya: tanpa pembatalan, server nyangkut
--- di WaveActive tanpa pemain, musuh terus berjalan, dan Core akhirnya hancur
--- tanpa ada yang menontonnya — lalu match "selesai kalah" untuk peserta yang
--- sudah tidak ada. Jadi match dibatalkan dan state kembali ke Lobby.
+-- Semua peserta keluar di tengah match. Tanpa pembatalan, server nyangkut di
+-- WaveActive tanpa pemain, musuh terus berjalan, dan Core akhirnya hancur
+-- tanpa ada yang menontonnya -- lalu match "selesai kalah" untuk peserta yang
+-- sudah tidak ada.
 --
 -- Pembatalan BUKAN kekalahan: `onMatchEnded` tidak ditembakkan, jadi tidak ada
 -- reward yang dihitung di sini. Reward peserta yang keluar sudah dibayar satu
 -- per satu saat dia keluar (lihat RewardService dan bagian 3.3).
+--
+-- Yang berubah sejak alurnya dipecah dua place: tidak ada lagi `Lobby` untuk
+-- dituju. Server privat yang sudah ditinggal semua orang tidak punya guna, dan
+-- Roblox menutupnya sendiri begitu pemain terakhir pergi. Jadi yang dilakukan
+-- di sini cuma membereskan supaya musuh tidak terus berjalan di server yang
+-- sedang menunggu ditutup.
 local function abandonMatch()
-	warn("[MatchService] semua peserta keluar, match dibatalkan dan kembali ke Lobby")
-	returnToLobby()
+	warn("[MatchService] semua peserta keluar, match dibatalkan")
+	wave = 0
+	timer = 0
+	clearParticipants()
+	EnemyService.setRunning(false)
+	EnemyService.clearAll()
+	setState("Ended")
 end
 
 local function tick(delta: number)
-	-- Dua fase pra-match memakai syarat yang sama, dan sengaja ditulis dua kali
-	-- alih-alih digabung: yang mereka lakukan di akhir timer berbeda, dan
-	-- menggabungkannya berarti satu `if` lagi di dalam untuk memisahkannya.
-	if state == "Loadout" then
-		-- Syarat masuknya terus diperiksa, bukan cuma sekali: kalau ada pemain
-		-- yang membatalkan Ready atau pemain baru join (yang otomatis belum
-		-- Ready), fase ini dibatalkan. Kalau tidak, match bisa dimulai dengan
-		-- pemain yang tidak pernah menyatakan siap.
-		if not everyoneReady() then
-			timer = 0
-			setState("Lobby")
-			return
-		end
-		timer -= delta
-		if timer <= 0 then
-			lockDifficulty()
-			-- Timer disetel SEBELUM setState: setState yang memanggil
-			-- broadcast(), jadi urutan sebaliknya mengirim satu payload dengan
-			-- state "Countdown" dan timer sisa dari Loadout (angka negatif).
-			timer = MatchService.COUNTDOWN_SECONDS
-			setState("Countdown")
-		end
-	elseif state == "Countdown" then
-		if not everyoneReady() then
-			timer = 0
-			setState("Lobby")
-			return
-		end
+	if state == "Warmup" then
+		-- Tidak ada syarat yang bisa membatalkan fase ini, dan itu disengaja.
+		-- Dulu `Loadout` dan `Countdown` dibatalkan kalau ada yang mencabut
+		-- Ready; di sini tidak ada Ready untuk dicabut, karena semua orang
+		-- sudah menyatakan siap sebelum berangkat. Satu-satunya jalan keluar
+		-- adalah pergi dari server.
 		timer -= delta
 		if timer <= 0 then
 			timer = 0
@@ -350,7 +422,7 @@ local function tick(delta: number)
 		timer -= delta
 		if timer <= 0 then
 			timer = 0
-			returnToLobby()
+			returnToLobbyPlace()
 		end
 	end
 end
@@ -433,112 +505,23 @@ end
 -- --------------------------------------------------------------------------
 -- Remote
 -- --------------------------------------------------------------------------
-
-local function onSetReady(player: Player, value: unknown)
-	if not RateLimit.check(limiter, player.UserId, "SetReady", os.clock()) then
-		return
-	end
-	if type(value) ~= "boolean" then
-		return
-	end
-	-- Ready cuma bermakna di Lobby, Loadout, dan Countdown (bagian 3.6: hanya
-	-- state `Lobby`; dua yang lain diizinkan khusus untuk MEMBATALKAN).
-	--
-	-- `Loadout` ikut karena fase itu persis tempat pemain menyadari dia belum
-	-- siap: dia membuka panel senjata, melihat koinnya kurang untuk upgrade yang
-	-- dia mau, dan satu-satunya jalan keluar sebelum wave 1 adalah membatalkan
-	-- Ready. Tanpa ini, 20 detik itu tidak bisa dibatalkan sama sekali.
-	if state ~= "Lobby" and state ~= "Loadout" and state ~= "Countdown" then
-		return
-	end
-
-	ready[player.UserId] = value or nil
-
-	if state == "Lobby" and everyoneReady() then
-		timer = MatchService.LOADOUT_SECONDS
-		setState("Loadout")
-	end
-end
-
-local function onSelectLoadout(player: Player, weaponId: unknown, difficulty: unknown)
-	if not RateLimit.check(limiter, player.UserId, "SelectLoadout", os.clock()) then
-		return
-	end
-	if type(weaponId) ~= "string" or type(difficulty) ~= "string" then
-		return
-	end
-	-- Loadout dikunci begitu hitung mundur mulai, dan tetap terkunci sampai
-	-- match selesai -- termasuk saat Intermission. Mengganti senjata di tengah
-	-- match berarti damage berubah tanpa biaya apa pun, dan membuat pilihan
-	-- alur upgrade yang permanen tidak ada artinya.
-	--
-	-- Daftar state-nya di `MatchRules`, bukan di sini: client memakai daftar
-	-- yang sama untuk mematikan tombol Equip, dan alasannya ada di modul itu.
-	if not MatchRules.canSelectLoadout(state) then
-		Remotes.Events.ActionResult:FireClient(player, {
-			action = "SelectLoadout",
-			ok = false,
-			reason = "Loadout sudah terkunci sampai match selesai.",
-		})
-		return
-	end
-
-	local weapon = Weapons[weaponId]
-	local difficultyDef = Difficulties[difficulty]
-	if weapon == nil or difficultyDef == nil then
-		return
-	end
-
-	local data = PlayerDataService.get(player)
-	if data == nil then
-		return
-	end
-
-	-- Validasi bagian 3.6: senjata dimiliki, tingkat terbuka. Dicek di server
-	-- dari data server, bukan dari apa pun yang dikirim client.
-	--
-	-- Lewat `ownedWeapons`, bukan `data.weapons` langsung: itu pintu yang sama
-	-- yang dipakai `CombatService` saat menghitung damage, jadi senjata yang
-	-- diterima di sini dijamin tidak jatuh ke starter saat dipakai. Alasan
-	-- lengkapnya di komentar fungsi itu.
-	local owned = ProgressionRules.ownedWeapons(data, Weapons, Config.DEV_ALL_WEAPONS)
-	if owned[weaponId] == nil then
-		Remotes.Events.ActionResult:FireClient(player, {
-			action = "SelectLoadout",
-			ok = false,
-			reason = "Senjata itu belum kamu miliki.",
-		})
-		return
-	end
-	if data.unlockedDifficulties[difficulty] ~= true then
-		Remotes.Events.ActionResult:FireClient(player, {
-			action = "SelectLoadout",
-			ok = false,
-			reason = "Tingkat kesulitan itu belum terbuka.",
-		})
-		return
-	end
-
-	selectedDifficulty[player.UserId] = difficulty
-	-- update() yang mengirim DataChanged, jadi tidak perlu manual.
-	PlayerDataService.update(player, function(d)
-		d.equippedWeapon = weaponId
-	end)
-	Remotes.Events.ActionResult:FireClient(player, {
-		action = "SelectLoadout",
-		ok = true,
-		reason = nil,
-	})
-end
+--
+-- KOSONG, dan itu hasil yang disengaja. Dulu di sini ada `SetReady` dan
+-- `SelectLoadout`, dua-duanya remote C -> S yang harus divalidasi, di-rate
+-- limit, dan dijaga supaya tidak bisa dipanggil di state yang salah.
+--
+-- Keduanya pindah ke place lobby bersama layarnya. Yang tertinggal di place
+-- ini nol remote C -> S milik MatchService -- jadi nol permukaan serang: tidak
+-- ada satu pun cara bagi client untuk menggeser state match, mengganti
+-- senjata, atau mengubah kesulitan setelah dia mendarat di arena. Kunci
+-- loadout yang dulu ditegakkan `MatchRules.canSelectLoadout` sekarang
+-- ditegakkan oleh ketiadaan jalurnya.
 
 function MatchService.start()
 	if started then
 		return
 	end
 	started = true
-
-	Remotes.Events.SetReady.OnServerEvent:Connect(onSetReady)
-	Remotes.Events.SelectLoadout.OnServerEvent:Connect(onSelectLoadout)
 
 	-- Kalah: Core hancur. Satu-satunya jalan ke Ended selain menang di wave
 	-- terakhir.
@@ -562,12 +545,23 @@ function MatchService.start()
 			MatchService.placeCharacter(player)
 		end
 
-		-- Aturan join/rejoin bagian 3.3. MatchState dikirim ke pemain ini juga
-		-- kalau dia ditahan di lobby, supaya HUD-nya bisa menampilkan "match
-		-- sedang berjalan, tunggu" daripada layar kosong.
-		if state ~= "Lobby" and participants[player.UserId] then
-			print(string.format("[MatchService] %s rejoin ke match berjalan", player.Name))
+		-- Siapa pun yang mendarat di server privat ini adalah peserta. Tidak
+		-- ada penonton: satu-satunya cara sampai ke sini adalah ikut room yang
+		-- berangkat bersama.
+		--
+		-- Kecuali setelah match selesai. Pemain yang masuk saat layar hasil
+		-- sudah tampil tidak didaftarkan, supaya dia tidak ikut dihitung
+		-- sebagai peserta yang berhak atas reward match yang tidak dia mainkan.
+		if state ~= "Ended" then
+			enroll(player)
 		end
+
+		-- Muatan teleport dibaca di thread terpisah: `applyTeleportPayload`
+		-- memanggil `PlayerDataService.waitFor` yang YIELD, dan menahannya di
+		-- sini akan menunda `broadcast()` di bawah untuk pemain itu -- HUD-nya
+		-- kosong selama datanya dimuat.
+		task.spawn(applyTeleportPayload, player)
+
 		broadcast()
 	end
 
@@ -576,14 +570,11 @@ function MatchService.start()
 		watch(player)
 	end
 
-	Players.PlayerRemoving:Connect(function(player)
-		ready[player.UserId] = nil
-		selectedDifficulty[player.UserId] = nil
-		RateLimit.forget(limiter, player.UserId)
-		-- `participants` sengaja TIDAK dihapus: peserta yang disconnect boleh
-		-- rejoin dan melanjutkan (bagian 3.3), jadi UserId-nya harus tetap ada
-		-- sampai match selesai.
-	end)
+	-- `participants` sengaja TIDAK dihapus saat pemain keluar: peserta yang
+	-- disconnect boleh rejoin dan melanjutkan (bagian 3.3), jadi UserId-nya
+	-- harus tetap ada sampai match selesai. Tidak ada lagi yang perlu
+	-- dibereskan di sini sejak `ready` dan `selectedDifficulty` hilang bersama
+	-- remote-nya, jadi handler-nya pun tidak lagi dipasang.
 
 	-- Satu loop, bukan satu task per state. State machine yang tiap
 	-- transisinya memulai task.delay sendiri akan punya beberapa timer hidup
@@ -603,9 +594,9 @@ function MatchService.start()
 	broadcast()
 	print(
 		string.format(
-			"[MatchService] siap, %d wave, countdown %ds, intermission %ds",
+			"[MatchService] siap, %d wave, warmup %ds, intermission %ds",
 			Config.LAST_WAVE,
-			MatchService.COUNTDOWN_SECONDS,
+			MatchService.WARMUP_SECONDS,
 			MatchService.INTERMISSION_SECONDS
 		)
 	)

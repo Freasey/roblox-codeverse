@@ -23,6 +23,12 @@ local Remotes = require(Shared.Remotes)
 local Waves = require(Shared.Modules.Waves)
 
 local Services = script.Services
+-- Service yang dipakai KEDUA place tinggal di folder sendiri, `Common`.
+-- Namanya bukan `Services` dan itu syarat teknis, bukan selera: Rojo
+-- MENGGANDAKAN folder kalau nama node di project file sama dengan nama folder
+-- yang sudah ada di disk, dan hasilnya dua folder `Services` -- yang satu
+-- tanpa PlayerDataService di dalamnya.
+local Common = script.Common
 local ArenaBuilder = require(Services.ArenaBuilder)
 local BossService = require(Services.BossService)
 local CharacterService = require(Services.CharacterService)
@@ -32,11 +38,10 @@ local SceneryService = require(Services.SceneryService)
 local WeaponService = require(Services.WeaponService)
 local CoreService = require(Services.CoreService)
 local EnemyService = require(Services.EnemyService)
-local LeaderboardService = require(Services.LeaderboardService)
+local LeaderboardService = require(Common.LeaderboardService)
 local MapService = require(Services.MapService)
 local MatchService = require(Services.MatchService)
-local PlayerDataService = require(Services.PlayerDataService)
-local ProgressionService = require(Services.ProgressionService)
+local PlayerDataService = require(Common.PlayerDataService)
 local RewardService = require(Services.RewardService)
 local ShopService = require(Services.ShopService)
 local WaveService = require(Services.WaveService)
@@ -155,6 +160,16 @@ end)
 -- dipindah ke bawah, place tanpa arena akan membekukan lobby tiap kali papan
 -- dibuka -- persis keadaan yang terjadi kalau `ArenaBuilder.build()` di bawah
 -- gagal.
+-- Sumber keadaan match untuk jalur TULIS papan skor. Disuntik di sini karena
+-- service-nya hidup di dua place dan cuma place ini yang punya match; place
+-- lobby tidak memanggilnya sama sekali, dan jalur tulisnya mati sendiri.
+LeaderboardService.setMatchSource({
+	getState = MatchService.getState,
+	isParticipant = MatchService.isParticipant,
+	getWave = MatchService.getWave,
+	getDifficultyId = MatchService.getDifficultyId,
+	onMatchEnded = MatchService.onMatchEnded,
+})
 LeaderboardService.start()
 
 -- --------------------------------------------------------------------------
@@ -203,8 +218,13 @@ if arena == nil then
 	-- Supaya HUD pemain tidak kosong tanpa penjelasan. MatchService tidak
 	-- dijalankan: tanpa arena, menekan Ready akan memulai match yang musuhnya
 	-- tidak akan pernah bisa muncul.
+	-- `Warmup` dengan timer 0, bukan state lain: itu state awal server ini, dan
+	-- HUD yang menampilkannya beku di nol adalah gambaran jujur dari apa yang
+	-- terjadi -- match memang tidak akan pernah mulai. MapService sudah
+	-- mengeluarkan satu warn yang menyebut apa yang hilang dan apa yang harus
+	-- dilakukan; ini cuma supaya layarnya tidak kosong tanpa penjelasan.
 	Remotes.Events.MatchState:FireAllClients({
-		state = "Lobby",
+		state = "Warmup",
 		wave = 0,
 		timer = 0,
 		coreHp = CoreService.getHp(),
@@ -239,14 +259,16 @@ CombatService.setMatchWeaponSource(ShopService.getMatchWeapon)
 EnemyService.setPlayerDamageTakenMult(CombatService.getPlayerDamageTakenMult)
 CombatService.start()
 
--- Musuh berhenti bergerak di luar WaveActive, dan dibersihkan saat kembali ke
--- lobby. MatchService sendiri sudah memanggil clearAll() di transisinya; ini
--- yang mengurus gerak.
+-- Musuh cuma bergerak saat WaveActive. MatchService sendiri sudah memanggil
+-- clearAll() di transisinya; ini yang mengurus gerak.
+--
+-- Cabang `resetCooldowns()` yang dulu ada di sini DIBUANG bersama state
+-- `Lobby`. Dia dulu membersihkan cooldown serangan saat server kembali ke
+-- lobby untuk match BERIKUTNYA di server yang sama. Server ini cuma memainkan
+-- satu match lalu memulangkan semua orang, jadi tidak pernah ada match kedua
+-- yang bisa mewarisi cooldown basi.
 MatchService.onStateChanged:Connect(function(next: MatchService.State)
 	EnemyService.setRunning(next == "WaveActive")
-	if next == "Lobby" then
-		CombatService.resetCooldowns()
-	end
 end)
 
 MatchService.start()
@@ -261,7 +283,6 @@ WaveService.setBossHooks({
 WaveService.start()
 ShopService.start()
 BossService.start()
-ProgressionService.start()
 
 -- Boss mati bisa berarti wave sudah bersih (kalau musuh biasanya sudah habis
 -- lebih dulu). Diperiksa lewat jalur yang sama dengan musuh terakhir mati.

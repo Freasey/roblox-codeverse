@@ -40,6 +40,41 @@ Config.MATCH_SHOP_ITEMS_ENABLED = false
 Config.MAX_PLAYERS = 4
 Config.LAST_WAVE = 10
 
+-- Dua place, dan ID-nya HARUS diisi tangan sesudah publish pertama.
+--
+-- Alurnya sekarang menyeberangi server: pemain masuk ke place lobby, membuat
+-- atau ikut room di sana, lalu seluruh room di-teleport ke server privat di
+-- place arena. Teleport butuh ID numerik tujuan, dan ID itu baru ada setelah
+-- place-nya terbit di roblox.com -- tidak ada cara menurunkannya dari kode,
+-- dari nama, atau dari file .rbxl.
+--
+-- Nol berarti BELUM DIISI, dan itu diperiksa saat boot, bukan saat pemain
+-- pertama menekan tombol berangkat. Bedanya besar: yang pertama kelihatan di
+-- Output begitu server naik, yang kedua kelihatan sebagai tombol yang diam
+-- tanpa sebab di tengah playtest bersama teman.
+--
+-- Kenapa di sini, bukan di Game Settings atau di atribut place: nilainya
+-- dibaca DUA place yang berbeda, dan satu-satunya hal yang pasti sama di
+-- keduanya adalah isi `src/shared` yang di-mount kedua project Rojo.
+Config.LOBBY_PLACE_ID = 0
+Config.ARENA_PLACE_ID = 0
+
+-- Nama MemoryStore yang memetakan kode room ke reservasi server.
+--
+-- MemoryStore, bukan DataStore, dan itu bukan pilihan rasa: kode room hidup
+-- beberapa menit lalu mati, dibaca dari server mana pun, dan ditulis lebih
+-- sering daripada kuota tulis DataStore sanggup. MemoryStore memang untuk itu,
+-- dan isinya hilang sendiri lewat `expiration` tanpa perlu ada yang menyapu.
+Config.ROOM_STORE_NAME = "Rooms_v1"
+
+-- Umur satu entri room di MemoryStore, detik.
+--
+-- 900 detik (15 menit) dihitung dari kasus terburuk yang wajar: host membuat
+-- room lalu menunggu temannya yang masih loading game, bukan dari berapa lama
+-- orang betah menunggu. Lebih pendek dari ini dan room bisa hilang di bawah
+-- kaki host yang sedang mengetik kode untuk temannya di chat.
+Config.ROOM_TTL_SECONDS = 900
+
 -- Flag dev: semua senjata dianggap dimiliki, level 1 untuk yang belum dibeli.
 --
 -- Gunanya mencoba tiga senjata (dan nanti sembilan alur upgrade) tanpa lebih

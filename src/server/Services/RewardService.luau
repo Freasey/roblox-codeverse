@@ -27,7 +27,7 @@ local Remotes = require(Shared.Remotes)
 
 local BossService = require(script.Parent.BossService)
 local MatchService = require(script.Parent.MatchService)
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 
 local RewardService = {}
 
@@ -135,15 +135,16 @@ function RewardService.start()
 		end
 	)
 
-	-- Pembukuan "sudah dibayar" direset saat match BARU dimulai, bukan saat
-	-- match selesai: pemain yang keluar di tengah match sudah dibayar, dan
-	-- kalau pembukuannya dihapus saat Ended, dia bisa ikut dibayar lagi di
-	-- akhir match yang sama kalau sempat rejoin.
-	MatchService.onStateChanged:Connect(function(next: MatchService.State)
-		if next == "Countdown" then
-			table.clear(paid)
-		end
-	end)
+	-- Reset pembukuan "sudah dibayar" yang dulu ada di sini DIBUANG. Dia dulu
+	-- jalan saat match BARU dimulai di server yang sama, supaya pembayaran
+	-- match sebelumnya tidak terbawa. Server privat ini cuma memainkan satu
+	-- match, jadi `paid` yang kosong saat server naik tetap kosong sampai
+	-- match satu-satunya itu mulai.
+	--
+	-- Yang TIDAK berubah: pembukuannya tetap tidak dihapus saat `Ended`.
+	-- Peserta yang keluar di tengah match sudah dibayar, dan menghapusnya di
+	-- akhir akan membayarnya lagi kalau dia sempat rejoin sebelum layar hasil
+	-- selesai.
 
 	-- Pemain keluar di tengah match: dibayar sekarang, sesuai wave saat dia
 	-- keluar (bagian 3.3). PlayerDataService.save pada PlayerRemoving yang

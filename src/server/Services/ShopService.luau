@@ -64,7 +64,7 @@ local CoreService = require(script.Parent.CoreService)
 local EnemyService = require(script.Parent.EnemyService)
 local MatchService = require(script.Parent.MatchService)
 local MapService = require(script.Parent.MapService)
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 
 local ShopService = {}
 
@@ -903,20 +903,15 @@ function ShopService.start()
 			if previous == "Intermission" then
 				applyBarriers()
 			end
-		elseif next == "Lobby" then
-			ShopService.reset()
 		end
 		broadcastShopState()
 	end)
 
-	-- Match baru: koin dan pembelian dari match sebelumnya tidak boleh
-	-- terbawa. Di-reset saat Countdown, bukan saat WaveActive, supaya pemain
-	-- sudah melihat saldo 0 sebelum wave pertama mulai.
-	MatchService.onStateChanged:Connect(function(next: MatchService.State)
-		if next == "Countdown" then
-			ShopService.reset()
-		end
-	end)
+	-- Dua reset yang dulu ada di sini SUDAH TIDAK DIPERLUKAN, dan keduanya
+	-- dibuang karena alasan yang sama: place ini server privat yang memainkan
+	-- SATU match lalu memulangkan semua orang. Tidak ada match sebelumnya yang
+	-- cash dan pembeliannya bisa terbawa, dan tidak ada match berikutnya yang
+	-- perlu dibersihkan untuknya. Server yang baru naik sudah bersih.
 
 	Players.PlayerRemoving:Connect(function(player)
 		RateLimit.forget(limiter, player.UserId)

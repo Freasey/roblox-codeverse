@@ -16,7 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MatchStore = require(script.Parent.MatchStore)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
-local UiKit = require(script.Parent.UiKit)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local ResultController = {}
 

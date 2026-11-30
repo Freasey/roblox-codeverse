@@ -23,7 +23,7 @@ local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local WeaponVisuals = require(Shared.Modules.WeaponVisuals)
 local Weapons = require(Shared.Modules.Weapons)
 
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 
 local WeaponService = {}
 

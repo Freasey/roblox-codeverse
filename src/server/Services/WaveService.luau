@@ -151,7 +151,7 @@ function WaveService.start()
 	end)
 
 	MatchService.onStateChanged:Connect(function(next: MatchService.State)
-		if next == "Lobby" or next == "Ended" then
+		if next == "Ended" then
 			activeWave = 0
 		end
 	end)

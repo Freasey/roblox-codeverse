@@ -36,7 +36,7 @@ local Types = require(Shared.Modules.Types)
 local Weapons = require(Shared.Modules.Weapons)
 
 local MatchStore = require(script.Parent.MatchStore)
-local UiKit = require(script.Parent.UiKit)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local ShopController = {}
 

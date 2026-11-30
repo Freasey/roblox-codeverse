@@ -29,7 +29,7 @@ local Remotes = require(Shared.Remotes)
 local Weapons = require(Shared.Modules.Weapons)
 
 local EnemyService = require(script.Parent.EnemyService)
-local PlayerDataService = require(script.Parent.PlayerDataService)
+local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 
 local CombatService = {}
 

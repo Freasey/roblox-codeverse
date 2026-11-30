@@ -15,6 +15,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local Controllers = script.Controllers
+-- Dua helper yang dipakai KEDUA place (UiKit, ProfileStore) tinggal di folder
+-- `Common`. Namanya sengaja bukan `Controllers`: Rojo menggandakan folder
+-- kalau nama node di project file sama dengan nama folder yang ada di disk.
+local Common = script.Common
 local CameraController = require(Controllers.CameraController)
 local CharacterAnimatorController = require(Controllers.CharacterAnimatorController)
 local FxController = require(Controllers.FxController)
@@ -22,10 +26,8 @@ local GuideController = require(Controllers.GuideController)
 local HudController = require(Controllers.HudController)
 local InfoCardController = require(Controllers.InfoCardController)
 local InputController = require(Controllers.InputController)
-local LeaderboardController = require(Controllers.LeaderboardController)
-local LobbyController = require(Controllers.LobbyController)
 local MatchStore = require(Controllers.MatchStore)
-local ProfileStore = require(Controllers.ProfileStore)
+local ProfileStore = require(Common.ProfileStore)
 local ResultController = require(Controllers.ResultController)
 local ShopController = require(Controllers.ShopController)
 local StanceController = require(Controllers.StanceController)
@@ -60,10 +62,13 @@ FxController.start()
 StanceController.start()
 GuideController.start()
 
+-- `LobbyController` dan `LeaderboardController` TIDAK ADA LAGI di place ini.
+-- Keduanya pindah ke place lobby bersama layarnya: panel senjata, tombol siap,
+-- pilihan kesulitan, dan papan wave tertinggi semuanya terjadi sebelum pemain
+-- berangkat. Place ini cuma menjalankan match, jadi yang tersisa HUD, input,
+-- toko match, layar hasil, dan panduan.
 HudController.start()
 InputController.start()
-LobbyController.start()
-LeaderboardController.start()
 ResultController.start()
 ShopController.start()
 InfoCardController.start()

@@ -14,6 +14,7 @@ build/
 
 # ---- luau-lsp ----
 sourcemap.json
+sourcemap-lobby.json
 
 # ---- Secrets: Open Cloud API key, JANGAN di-commit ----
 .env

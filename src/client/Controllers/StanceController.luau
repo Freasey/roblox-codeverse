@@ -23,7 +23,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local MoveRules = require(ReplicatedStorage.Shared.Modules.MoveRules)
-local UiKit = require(script.Parent.UiKit)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local StanceController = {}
 

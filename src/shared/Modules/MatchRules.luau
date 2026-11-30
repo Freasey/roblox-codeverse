@@ -131,61 +131,24 @@ function MatchRules.spawnOrder(
 	return order
 end
 
--- Pilih kesulitan match dari pilihan beberapa pemain.
+-- --------------------------------------------------------------------------
+-- Dua aturan yang DIHAPUS 2026-11-30, saat alurnya dipecah jadi dua place
+-- --------------------------------------------------------------------------
 --
--- Rencana development tidak menyebut apa yang terjadi kalau dua pemain memilih
--- kesulitan berbeda, jadi dipilih yang paling konservatif: AMBIL YANG PALING
--- MUDAH. Alasannya, kesulitan `hard` harus dibuka dulu per pemain (bagian 3.1),
--- jadi aturan apa pun yang mengambil yang lebih sulit bisa memaksa pemain ikut
--- match pada tingkat yang belum dia buka. Mengambil yang termudah tidak pernah
--- bisa melakukan itu.
+-- `easiestDifficulty(ids, defs)` memilih kesulitan termudah dari pilihan
+-- beberapa pemain. Dia hilang karena yang memilih bukan lagi "beberapa pemain"
+-- melainkan SATU orang: host menentukan kesulitan sekali saat membuat room,
+-- dan itu yang dibawa muatan teleport untuk seluruh anggotanya. Tidak ada
+-- lagi dua pilihan berbeda yang perlu didamaikan.
 --
--- "Paling mudah" diukur dari `hpMult`, bukan dari urutan di tabel, supaya
--- menambah tingkat baru nanti tidak perlu menyentuh fungsi ini. Seri dipecah
--- dengan id supaya hasilnya deterministik.
-function MatchRules.easiestDifficulty(
-	ids: { string },
-	defs: { [string]: Types.DifficultyDef }
-): string?
-	local bestId: string? = nil
-	local bestMult = math.huge
-
-	for _, id in ids do
-		local def = defs[id]
-		if def ~= nil then
-			if
-				def.hpMult < bestMult or (def.hpMult == bestMult and bestId ~= nil and id < bestId)
-			then
-				bestId = id
-				bestMult = def.hpMult
-			end
-		end
-	end
-
-	return bestId
-end
-
--- State yang masih membolehkan loadout diganti: lobby, dan fase `Loadout`
--- 20 detik sebelum hitung mundur.
+-- `canSelectLoadout(state)` menjawab "boleh tidak loadout diganti sekarang".
+-- Dia hilang karena pertanyaannya tidak bisa diajukan lagi: senjata dipilih di
+-- place lobby, dan di place arena tidak ada satu pun remote yang bisa
+-- menggantinya. Kuncinya sekarang ditegakkan oleh ketiadaan jalur, bukan oleh
+-- pemeriksaan state -- dan kunci yang tidak punya jalur untuk dibobol lebih
+-- kuat daripada kunci yang punya satu tapi dijaga.
 --
--- String, bukan tipe State milik MatchService: modul ini harus tetap bisa
--- di-require Lune.
---
--- Kenapa satu fungsi dan bukan `state == "Lobby" or state == "Loadout"` di
--- tempat yang membutuhkannya: yang membutuhkannya ada DUA, di sisi yang berbeda
--- dari jaringan. Server menolak `SelectLoadout` di luar state ini, dan client
--- mematikan tombol Equip di luar state ini. Kalau keduanya punya daftar
--- sendiri, selisih satu state berarti tombol yang kelihatan bisa diklik tapi
--- selalu ditolak (atau lebih buruk: tombol mati di fase yang justru dibuat
--- untuk menekannya). Satu daftar, dua pembaca.
-local LOADOUT_STATES: { [string]: boolean } = {
-	Lobby = true,
-	Loadout = true,
-}
-MatchRules.LOADOUT_STATES = LOADOUT_STATES
-
-function MatchRules.canSelectLoadout(state: string): boolean
-	return LOADOUT_STATES[state] == true
-end
+-- Keduanya masih utuh di git kalau suatu saat dibutuhkan lagi; yang dihapus di
+-- sini kode yang tidak dipanggil siapa pun, bukan keputusannya.
 
 return MatchRules

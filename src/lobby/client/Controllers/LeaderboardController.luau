@@ -24,12 +24,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Difficulties = require(Shared.Modules.Difficulties)
 local LeaderboardRules = require(Shared.Modules.LeaderboardRules)
-local MatchRules = require(Shared.Modules.MatchRules)
 local Remotes = require(Shared.Remotes)
 local Types = require(Shared.Modules.Types)
 
-local MatchStore = require(script.Parent.MatchStore)
-local UiKit = require(script.Parent.UiKit)
+local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local LeaderboardController = {}
 
@@ -89,11 +87,11 @@ local function render()
 		return
 	end
 
-	-- Papan tampil di `Lobby` dan `Loadout` saja. Dua state itu persis yang
-	-- dipakai panel lobby (`MatchRules.canSelectLoadout`), dan dipakai di sini
-	-- juga supaya papan tidak pernah menutupi panel toko -- yang menempati
-	-- sisi layar yang sama saat Intermission.
-	frame.Visible = MatchRules.canSelectLoadout(MatchStore.getStateName())
+	-- Baris yang dulu menyetel `frame.Visible` dari state match DIHAPUS, bukan
+	-- diganti `true`. Di place ini tidak ada match, dan yang membuka-tutup
+	-- papan sekarang pemain lewat tombol di layar awal. Menyetelnya di sini
+	-- berarti tiap render menimpa pilihan itu, dan papan akan muncul kembali
+	-- sendiri tiap kali ada satu baris berubah.
 
 	for id, button in tabs do
 		UiKit.setButtonEnabled(button, id ~= selected)
@@ -257,6 +255,23 @@ local function build()
 	statusLabel = status
 end
 
+-- Buka atau tutup papan. Dipanggil `LobbyController` dari tombol di layar
+-- awal; dulu yang menentukannya state match, yang di place ini tidak ada.
+function LeaderboardController.setVisible(visible: boolean)
+	local frame = panel
+	if frame ~= nil then
+		frame.Visible = visible
+		if visible then
+			request(selected)
+		end
+	end
+end
+
+function LeaderboardController.isVisible(): boolean
+	local frame = panel
+	return frame ~= nil and frame.Visible
+end
+
 function LeaderboardController.start()
 	if started then
 		return
@@ -267,29 +282,14 @@ function LeaderboardController.start()
 	render()
 	request(selected)
 
-	-- Yang dipantau PERGANTIAN state, bukan tiap siaran. `MatchService`
-	-- menyiarkan `MatchState` tiap 0,2 detik apa pun yang terjadi, jadi
-	-- menyambung langsung berarti papan digambar ulang lima kali per detik --
-	-- dan, jauh lebih buruk, `request` di bawah menembak remote lima kali per
-	-- detik juga. Rate limitnya 2 per detik, jadi tiga dari lima panggilan itu
-	-- akan ditolak server dan dibalas nil, terus-menerus, selama pemain berdiri
-	-- di lobby.
+	-- Pemicu "minta ulang karena match baru selesai" yang dulu ada di sini
+	-- hilang bersama `MatchStore`: place ini tidak pernah tahu kapan sebuah
+	-- match berakhir, karena match terjadi di place lain.
 	--
-	-- Kembali ke lobby adalah satu-satunya saat papan bisa berubah karena
-	-- perbuatan pemain di server ini: match baru saja selesai dan catatannya
-	-- baru saja ditulis. Diminta ulang di situ, bukan saat `Ended`, karena
-	-- server menulis catatannya SELAMA `Ended`.
-	local lastState = MatchStore.getStateName()
-	MatchStore.onMatchState:Connect(function(payload)
-		if payload.state == lastState then
-			return
-		end
-		lastState = payload.state
-		render()
-		if payload.state == "Lobby" then
-			request(selected)
-		end
-	end)
+	-- Penggantinya bukan pemicu lain melainkan kenyataan: pemain yang selesai
+	-- match di-teleport KEMBALI ke place ini, jadi client-nya lahir baru dan
+	-- `request(selected)` di atas sudah jalan sekali sebagai bagian dari
+	-- start(). Penyegaran berkala di bawah yang mengurus sisanya.
 
 	task.spawn(function()
 		while true do
