@@ -56,8 +56,8 @@ Config.LAST_WAVE = 10
 -- Kenapa di sini, bukan di Game Settings atau di atribut place: nilainya
 -- dibaca DUA place yang berbeda, dan satu-satunya hal yang pasti sama di
 -- keduanya adalah isi `src/shared` yang di-mount kedua project Rojo.
-Config.LOBBY_PLACE_ID = 0
-Config.ARENA_PLACE_ID = 0
+Config.LOBBY_PLACE_ID = 110351970935882
+Config.ARENA_PLACE_ID = 96331319966394
 
 -- Nama MemoryStore yang memetakan kode room ke reservasi server.
 --
