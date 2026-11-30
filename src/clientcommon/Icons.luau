@@ -94,6 +94,18 @@ local ENTRIES: { [string]: Entry } = {
 	set_display = { assetId = "rbxassetid://81424728460299", fallback = "Tampilan", glyph = "" },
 }
 
+-- Bentuk mana yang dipakai per kunci selama uji coba. Lihat catatan di
+-- `Icons.content`. Kosongkan tabel ini untuk kembali ke perilaku biasa.
+local PROBE: { [string]: "id" | "thumb" } = {
+	menu_join = "id",
+	menu_create = "id",
+	menu_loadout = "thumb",
+	menu_settings = "thumb",
+}
+
+-- Yang dipakai kunci yang tidak disebut di `PROBE`.
+local PROBE_DEFAULT: "id" | "thumb" = "thumb"
+
 -- Rujukan gambar untuk satu kunci, atau nil kalau belum ada yang bisa dipakai.
 function Icons.content(key: string): string?
 	local entry = ENTRIES[key]
@@ -119,9 +131,32 @@ function Icons.content(key: string): string?
 	-- `rbxassetid://` tetap dicoba sesudahnya oleh `Icons.slot`, jadi kalau
 	-- suatu hari Roblox melayani ID Decal secara langsung, tidak ada yang
 	-- perlu diubah di sini.
-	local thumb = Icons.thumbContent(key)
-	if thumb ~= nil then
-		return thumb
+	-- UJI COBA SEMENTARA (30 November 2026)
+	--
+	-- Dua bentuk rujukan diuji SEKALIGUS dalam satu publish, masing-masing di
+	-- dua kartu menu yang bersebelahan. Menguji satu bentuk per publish berarti
+	-- satu jawaban per keluar-masuk game; menguji dua sekaligus berarti satu
+	-- tangkapan layar menjawab keduanya. Kalau dua kartu kiri terisi dan dua
+	-- kartu kanan kosong, yang benar `rbxassetid://`, dan sebaliknya.
+	--
+	-- Begitu jawabannya diketahui, tabel ini dan `PROBE_DEFAULT` dihapus.
+	local probe = PROBE[key]
+	if probe == "id" then
+		return entry.assetId
+	end
+	if probe == "thumb" then
+		local forced = Icons.thumbContent(key)
+		if forced ~= nil then
+			return forced
+		end
+		return entry.assetId
+	end
+
+	if PROBE_DEFAULT == "thumb" then
+		local thumb = Icons.thumbContent(key)
+		if thumb ~= nil then
+			return thumb
+		end
 	end
 	return entry.assetId
 end
@@ -169,18 +204,6 @@ function Icons.has(key: string): boolean
 	return ENTRIES[key] ~= nil
 end
 
--- Berapa lama slot menunggu gambar sebelum menyerah ke teks. Dua detik: cukup
--- untuk unduhan pertama di koneksi lambat, cukup singkat supaya pemain tidak
--- melihat kotak kosong lama-lama kalau gambarnya memang tidak ada.
--- Berapa lama tiap bentuk rujukan ditunggu sebelum menyerah.
---
--- Dulu 2 detik untuk satu percobaan, dan itu terlalu pendek: menu ini membuat
--- 20-an slot sekaligus saat pemain masuk, jadi semuanya mengantre di koneksi
--- yang sama. Di koneksi lambat, gambar yang baik-baik saja pun kalah dari
--- tenggatnya.
-local LOAD_TIMEOUT = 6
-local LOAD_POLL = 0.15
-
 -- Satu slot ikon: Frame tanpa latar, berisi teks cadangan dan (kalau ada)
 -- ImageLabel di atasnya.
 --
@@ -226,62 +249,20 @@ function Icons.slot(parent: Instance, key: string, size: number): Frame
 	image.Size = UDim2.fromScale(1, 1)
 	image.ScaleType = Enum.ScaleType.Fit
 	image.Image = content
-	-- Mulai TAK TERLIHAT. Gambar yang belum termuat digambar sebagai kotak
-	-- putih sesaat, dan kedipan putih di atas panel navy lebih mengganggu
-	-- daripada teks cadangan yang tertukar sebentar.
-	image.ImageTransparency = 1
 	image.Parent = root
 
-	task.spawn(function()
-		local function waitForLoad(): boolean
-			local deadline = os.clock() + LOAD_TIMEOUT
-			while os.clock() < deadline do
-				if image.IsLoaded then
-					return true
-				end
-				task.wait(LOAD_POLL)
-			end
-			return false
-		end
-
-		if waitForLoad() then
-			image.ImageTransparency = 0
-			text.Visible = false
-			return
-		end
-
-		-- Percobaan kedua: `rbxassetid://` apa adanya, kalau yang pertama tadi
-		-- bentuk thumbnail. Lihat catatan di `Icons.content`.
-		local direct = ENTRIES[key].assetId
-		if direct ~= "" and direct ~= content then
-			image.Image = direct
-			if waitForLoad() then
-				image.ImageTransparency = 0
-				text.Visible = false
-				return
-			end
-		end
-
-		-- Dua-duanya gagal: gambarnya belum lolos moderasi, ID-nya salah, atau
-		-- koneksinya putus. ImageLabel-nya TIDAK dihapus -- dia dibiarkan
-		-- transparan, jadi kalau moderasi lolos beberapa menit kemudian
-		-- gambarnya tetap bisa muncul tanpa pemain keluar-masuk. Yang terlihat
-		-- sementara itu teks cadangan, yang memang tidak pernah dihapus.
-		task.spawn(function()
-			-- Dua menit, lalu berhenti. Bukan loop abadi: gambar yang ditolak
-			-- moderasi tidak akan pernah termuat, dan 20 slot yang
-			-- memeriksanya selamanya adalah 20 utas yang tidak pernah mati
-			-- selama pemain di lobby.
-			for _ = 1, 24 do
-				task.wait(5)
-				if image.IsLoaded then
-					image.ImageTransparency = 0
-					text.Visible = false
-					return
-				end
-			end
-		end)
-	end)
+	-- UJI COBA SEMENTARA (30 November 2026): gambar ditampilkan APA ADANYA.
+	--
+	-- Sebelum ini gambar baru terlihat setelah `ImageLabel.IsLoaded` menjadi
+	-- true, dan teks cadangan menutupinya sampai saat itu. Itu membuat dua
+	-- kegagalan yang sangat berbeda terlihat persis sama di layar: gambar yang
+	-- ID-nya salah, dan gambar yang baik-baik saja tapi `IsLoaded`-nya tidak
+	-- pernah dilaporkan (`rbxthumb` termasuk yang diragukan di sini).
+	--
+	-- Jadi untuk satu putaran, tidak ada gerbang dan tidak ada cadangan: slot
+	-- yang kosong berarti gambarnya memang tidak dirender, titik. Sesudah
+	-- jawabannya didapat, gerbang `IsLoaded` dikembalikan.
+	text.Visible = false
 
 	return root
 end
