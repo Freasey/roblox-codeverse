@@ -542,6 +542,79 @@ end
 
 local lastCoreHp: number? = nil
 
+-- Proyektil yang terbang: wrench, rod, dan perisai yang dilempar.
+--
+-- SERVER yang memutuskan siapa kena; yang di sini cuma bendanya yang terlihat
+-- melayang. Keduanya sengaja tidak saling menunggu -- kalau benda ini yang
+-- menentukan damage, lemparan jadi jalur termudah untuk mengarang serangan.
+--
+-- Akibat yang perlu disadari: benda ini bisa terlihat lewat sedikit di
+-- belakang atau di depan titik damage-nya, sebesar latensi. Itu dibiarkan,
+-- karena alternatifnya menahan damage sampai animasinya sampai -- dan
+-- serangan yang tertahan terasa jauh lebih buruk daripada percikan yang
+-- meleset setengah meter.
+local function onProjectileFired(payload: unknown)
+	if type(payload) ~= "table" then
+		return
+	end
+	local data = payload :: { [string]: unknown }
+	local origin = data.origin
+	local direction = data.direction
+	local distance = data.distance
+	local speed = data.speed
+	if
+		typeof(origin) ~= "Vector3"
+		or typeof(direction) ~= "Vector3"
+		or type(distance) ~= "number"
+		or type(speed) ~= "number"
+		or speed <= 0
+	then
+		return
+	end
+
+	local from = origin :: Vector3
+	local unit = direction :: Vector3
+	if unit.Magnitude < 1e-3 then
+		return
+	end
+	unit = unit.Unit
+
+	local part = makeFx(
+		"Projectile",
+		Vector3.new(1.2, 1.2, 1.2),
+		CFrame.new(from),
+		Color3.fromRGB(120, 220, 255)
+	)
+	part.Transparency = 0.1
+
+	local travelled = 0
+	local lifetime = distance / speed
+	Debris:AddItem(part, lifetime + 0.2)
+
+	local connection: RBXScriptConnection? = nil
+	connection = RunService.RenderStepped:Connect(function(dt: number)
+		if part.Parent == nil then
+			if connection ~= nil then
+				connection:Disconnect()
+			end
+			return
+		end
+		travelled += speed * dt
+		if travelled >= distance then
+			if connection ~= nil then
+				connection:Disconnect()
+			end
+			part:Destroy()
+			return
+		end
+		-- Berputar sambil terbang. Tiga benda yang dilempar di game ini
+		-- (kunci pas, tongkat, perisai) semuanya benda yang memang berputar
+		-- di udara, dan tanpa putaran lemparan terbaca sebagai peluru.
+		part.CFrame = CFrame.new(from + unit * travelled)
+			* CFrame.Angles(0, travelled * 0.6, travelled * 0.4)
+	end)
+end
+
 local function onMatchState(payload: unknown)
 	if type(payload) ~= "table" then
 		return
@@ -584,6 +657,7 @@ function FxController.start()
 
 	Remotes.Events.EnemyHit.OnClientEvent:Connect(onEnemyHit)
 	Remotes.Events.MatchState.OnClientEvent:Connect(onMatchState)
+	Remotes.Events.ProjectileFired.OnClientEvent:Connect(onProjectileFired)
 
 	-- Kilatan moncong dan jejak peluru untuk SEMUA pemain, bukan cuma diri
 	-- sendiri: melihat rekan setim menembak adalah separuh dari rasa bermain

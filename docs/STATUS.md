@@ -9,7 +9,46 @@ informasinya ikut hilang.
 **kenyataan**. Kalau keduanya berbeda, dokumen ini yang benar — perbarui dia
 tiap kali ada milestone tutup atau ada hasil playtest.
 
-Terakhir diperbarui: 2026-11-30, tepat sesudah alurnya dipecah jadi dua place.
+Terakhir diperbarui: 2026-11-30, sesudah senjata arena dirombak jadi empat
+kemampuan dan lima pilihan stat.
+
+## 0. Perombakan senjata arena (30 November 2026) — BELUM DIUJI DI GAME
+
+Seluruh sistem progres senjata DI DALAM match diganti. Yang berlaku sekarang:
+
+* Semua orang masuk arena memegang **Patch Wrench**. Loadout lobby cuma
+  menawarkan senjata itu; Packet Rifle dan Fork Bomb masih utuh di
+  `Weapons.luau` tapi tidak ditawarkan dan tidak dipakai arena.
+* Tiap bentuk senjata punya **empat kemampuan**: klik (ringan), klik ditahan
+  (berat), klik kanan (lemparan), dan F (menolong seluruh tim). Definisinya di
+  `src/shared/Modules/Abilities.luau`.
+* Pemain memilih **lima peningkatan stat** — HP, kecepatan, atau damage —
+  sekali saat Warmup dan di tiap jeda sesudah wave 1 sampai 4. Maksimal tiga
+  kali per stat, dan stat ketiga terkunci begitu dua stat berbeda dipilih.
+  Aritmetikanya menjamin tepat satu stat sampai tiga; ada unit test yang
+  menelusuri seluruh pohon pilihan.
+* Di **wave 5** stat yang sampai tiga menentukan bentuk senjatanya: damage jadi
+  Hotfix Hammer, kecepatan jadi Debug Rod, HP jadi Firewall Shield. Jeda sesudah
+  wave 5 sampai 9 memberi hadiah merata ke ketiga stat, tanpa pilihan.
+* Tidak ada mata uang sama sekali di jalur ini. Level senjata 1–10, harga
+  upgrade cash, tiga kartu alur, dan `MatchUpgradeRules` **dihapus**. Upgrade
+  permanen lewat koin juga dihapus dari `ProgressionService`.
+
+**Yang belum ada, dan sudah diketahui:**
+
+* **Model tiga bentuk baru belum digambar.** `WeaponService` jatuh ke bentuk
+  Patch Wrench untuk ketiganya, jadi palu, rod, dan perisai masih terlihat
+  seperti kunci pas. Briefnya: `docs/DESAIN_MODEL_SENJATA.md`.
+* **Belum pernah dijalankan di game.** Seluruh perombakan ini lolos stylua,
+  selene, dua pass type check, dan 358 unit test — tapi tidak satu pun dari itu
+  menyentuh Roblox yang sedang berjalan. Lompatan palu, dorongan perisai, dan
+  kunci bahu khususnya cuma terbukti benar secara tipe, bukan terasa benar.
+* `Config.DEV_FORCE_FORM` memaksa satu bentuk sejak wave 1 untuk menguji tanpa
+  memainkan empat wave lebih dulu. Mati secara default, dan tidak boleh ikut
+  ter-commit dalam keadaan hidup.
+* `ProgressionRules.canUpgrade`, `pathToApply`, dan `pathChoiceRequired` sudah
+  tidak dipakai kode mana pun; unit test-nya masih ada. Dibiarkan sampai jelas
+  apakah senjata non-Wrench memakai sistem yang sama.
 
 ## 1. Ringkasan satu paragraf
 
