@@ -36,6 +36,14 @@ local PlayerDataService = {}
 -- yang dulu ada di init.server.luau (bagian 3.2 poin 3 dan 4).
 PlayerDataService.onLoaded = Signal.new() :: Signal.Signal<Player, PlayerData>
 
+-- Ditembakkan setiap kali data pemain BERUBAH lewat `update`.
+--
+-- Ada karena data pemain bisa berubah lama sesudah dimuat -- senjata yang
+-- dibawa dari lobby, misalnya, baru dipasang setelah payload teleport dibaca --
+-- dan service yang sudah terlanjur menyiarkan keadaan lama tidak punya cara
+-- untuk tahu bahwa yang dia siarkan sudah basi.
+PlayerDataService.onUpdated = Signal.new() :: Signal.Signal<Player, PlayerData>
+
 local cache: { [number]: PlayerData } = {}
 local loaded: { [number]: boolean } = {}
 local shuttingDown = false
@@ -277,6 +285,7 @@ function PlayerDataService.update(player: Player, mutator: (PlayerData) -> ()): 
 	end
 	mutator(data)
 	Remotes.Events.DataChanged:FireClient(player, data)
+	PlayerDataService.onUpdated:Fire(player, data)
 	return true
 end
 

@@ -52,6 +52,7 @@ local Shared = ReplicatedStorage.Shared
 local Balance = require(Shared.Modules.Balance)
 local Config = require(Shared.Config)
 local MatchUpgradeRules = require(Shared.Modules.MatchUpgradeRules)
+local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
 local ShopItems = require(Shared.Modules.ShopItems)
@@ -153,6 +154,11 @@ end
 -- Senjata yang berlaku di match ini untuk pemain itu. Save BARU kalau dia
 -- belum pernah upgrade, bukan nil: pemanggilnya menghitung stat, dan nil di
 -- sana berarti setiap pembaca harus menangani "belum punya" sendiri-sendiri.
+-- Senjata yang TERAKHIR KALI dikirim ke tiap pemain, supaya perubahan data
+-- yang tidak menyentuh senjata (koin, XP, material) tidak menyiarkan ulang
+-- keadaan yang sama berkali-kali selama match.
+local lastWeaponSent: { [number]: string } = {}
+
 local function matchWeaponOf(userId: number): Types.WeaponSave
 	local existing = matchWeapons[userId]
 	if existing ~= nil then
@@ -168,11 +174,35 @@ local function broadcastCashTo(player: Player)
 	Remotes.Events.MatchCoins:FireClient(player, math.floor(cashOf(player.UserId)))
 end
 
-local function broadcastUpgradeStateTo(player: Player)
+-- Senjata yang berlaku untuk pemain itu MENURUT PINTU YANG SAMA dengan yang
+-- dipakai CombatService dan WeaponService, atau nil kalau datanya belum dimuat.
+--
+-- Dulu di sini `data.equippedWeapon` dibaca mentah-mentah. Itu dua kesalahan
+-- sekaligus: senjata yang tidak lagi dimiliki pemain tetap disebut, dan --
+-- yang jauh lebih sering terlihat -- data yang belum selesai dimuat dari
+-- DataStore jatuh ke "weapon_starter" sebagai TEBAKAN.
+local function resolvedWeaponId(player: Player): string?
 	local data = PlayerDataService.get(player)
+	if data == nil then
+		return nil
+	end
+	local def = ProgressionRules.equippedWeapon(data, Weapons, Config.DEV_ALL_WEAPONS)
+	return def.id
+end
+
+-- Panel upgrade untuk satu pemain. Tidak mengirim apa-apa selama datanya belum
+-- ada: panel yang belum pernah menerima keadaan menulis "Senjata belum siap",
+-- dan itu jujur. Tebakan yang salah tidak -- dia terbaca persis seperti
+-- keadaan yang sah.
+local function broadcastUpgradeStateTo(player: Player)
+	local weaponId = resolvedWeaponId(player)
+	if weaponId == nil then
+		return
+	end
+	lastWeaponSent[player.UserId] = weaponId
 	local save = matchWeaponOf(player.UserId)
 	Remotes.Events.MatchUpgradeState:FireClient(player, {
-		weaponId = if data ~= nil then data.equippedWeapon else "weapon_starter",
+		weaponId = weaponId,
 		level = save.level,
 		path = save.path,
 	})
@@ -896,6 +926,31 @@ function ShopService.start()
 		broadcastUpgradeStateTo(player)
 	end)
 
+	-- Dua langganan di bawah ini yang membuat panel upgrade menyebut senjata
+	-- yang benar, dan keduanya perlu.
+	--
+	-- Saat `PlayerAdded` di atas berjalan, data pemain BELUM ADA: dia dimuat
+	-- dari DataStore, dan itu yield. `onLoaded` mengisi kekosongan itu.
+	--
+	-- Tapi dimuat saja belum cukup. Senjata yang dipilih di lobby ikut sebagai
+	-- payload teleport, dan MatchService baru menuliskannya ke data SESUDAH
+	-- data itu selesai dimuat. Jadi tanpa `onUpdated`, panel menyebut senjata
+	-- yang tersimpan sebelum pemain memilih -- yang terlihat sebagai panel
+	-- Patch Wrench di tangan pemain yang jelas-jelas memegang Fork Bomb,
+	-- karena senjata di tangannya dipasang WeaponService lewat jalur lain yang
+	-- memang mencoba lagi.
+	PlayerDataService.onLoaded:Connect(function(player)
+		broadcastUpgradeStateTo(player)
+	end)
+
+	PlayerDataService.onUpdated:Connect(function(player)
+		local weaponId = resolvedWeaponId(player)
+		if weaponId == nil or lastWeaponSent[player.UserId] == weaponId then
+			return
+		end
+		broadcastUpgradeStateTo(player)
+	end)
+
 	MatchService.onStateChanged:Connect(function(next: MatchService.State, previous)
 		if next == "WaveActive" then
 			-- Penghalang yang dibeli saat jeda dipasang sekarang, tepat saat
@@ -915,6 +970,7 @@ function ShopService.start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		RateLimit.forget(limiter, player.UserId)
+		lastWeaponSent[player.UserId] = nil
 	end)
 
 	turretLoop = task.spawn(function()
