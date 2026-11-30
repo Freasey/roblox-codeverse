@@ -163,6 +163,10 @@ if (-not (Test-Path $curl)) {
     throw "curl.exe tidak ditemukan di $curl"
 }
 
+# Satu file sementara dipakai ulang untuk semua unggahan. Isinya ditimpa tiap
+# kali, dan dihapus di akhir.
+$requestPath = Join-Path $env:TEMP "malware-invasion-icon-request.json"
+
 function Invoke-IconUpload {
     param(
         [string]$Key,
@@ -173,12 +177,19 @@ function Invoke-IconUpload {
     '","description":"Ikon menu Malware Invasion","creationContext":{"creator":{"userId":"' +
     $creatorId + '"}}}'
 
-    # `--form-string` untuk JSON-nya, bukan `-F`: `-F` memperlakukan nilai yang
-    # diawali @ sebagai nama file, dan satu deskripsi yang kebetulan diawali @
-    # akan membuat curl mengirim isi file acak dari disk.
+    # JSON-nya DITULIS KE FILE, lalu curl yang membacanya (`request=<file`).
+    #
+    # Mengirimnya sebagai argumen langsung tidak bekerja di PowerShell 5.1:
+    # saat argumen diserahkan ke program eksternal, tanda kutip di dalamnya
+    # hilang, dan yang sampai ke Roblox adalah `{"assetType":Decal"` -- JSON
+    # rusak yang ditolak dengan "Unexpected character encountered while
+    # parsing value: D". Lewat file, tidak ada satu pun karakter yang melewati
+    # pengutipan PowerShell.
+    Set-Content -Path $requestPath -Value $request -Encoding ASCII -NoNewline
+
     $raw = & $curl -s -X POST "https://apis.roblox.com/assets/v1/assets" `
         -H "x-api-key: $apiKey" `
-        --form-string "request=$request" `
+        -F "request=<$requestPath;type=application/json" `
         -F "fileContent=@$Path;type=image/png"
 
     if ([string]::IsNullOrWhiteSpace($raw)) {
@@ -252,7 +263,17 @@ foreach ($key in $keys) {
 # masih "name" -- yang terlihat seperti "ID-nya salah semua".
 $updated = $updated -replace '(?m)^local MODE: "name" \| "id" = "name"$', 'local MODE: "name" | "id" = "id"'
 
-Set-Content -Path $iconsPath -Value $updated -Encoding UTF8 -NoNewline
+# Ditulis tanpa BOM.
+#
+# `Set-Content -Encoding UTF8` di PowerShell 5.1 menyisipkan tiga byte BOM di
+# awal file, dan Luau menolaknya: "unexpected character (1:1)". Jadi file yang
+# isinya benar gagal diparse, dan pesannya tidak menyebut BOM sama sekali.
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($iconsPath, $updated, $utf8NoBom)
+
+if (Test-Path $requestPath) {
+    Remove-Item $requestPath -Force
+}
 
 Write-Host ""
 Write-Host "$($ids.Count) ID ditulis ke src\clientcommon\Icons.luau, MODE = id." -ForegroundColor Green

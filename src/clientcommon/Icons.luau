@@ -1,5 +1,5 @@
 --!strict
--- Icons.luau — SATU-SATUNYA tempat ID gambar UI disimpan.
+-- Icons.luau â€” SATU-SATUNYA tempat ID gambar UI disimpan.
 --
 -- Semua ikon menu berasal dari tabel `ENTRIES` di bawah. Tidak ada satu pun
 -- `rbxassetid://` yang ditulis di tempat lain, dan itu bukan kerapian: 21
@@ -13,9 +13,9 @@
 -- tersimpan di `.rbxl` cuma rujukan, jadi gambar WAJIB diunggah terpisah.
 -- Ada dua bentuk rujukan:
 --
---   1. `rbxgameasset://Images/<nama>` — untuk gambar yang diunggah lewat
+--   1. `rbxgameasset://Images/<nama>` â€” untuk gambar yang diunggah lewat
 --      Asset Manager Studio. Tidak butuh ID sama sekali; namanya saja.
---   2. `rbxassetid://<id>`           — bentuk baku, butuh ID angka per gambar.
+--   2. `rbxassetid://<id>`           â€” bentuk baku, butuh ID angka per gambar.
 --
 -- Bentuk pertama jauh lebih enak dipakai (tidak ada 21 angka untuk disalin
 -- dan salah salin), tapi ada laporan developer bahwa dia tidak memuat lagi,
@@ -39,7 +39,7 @@ local Icons = {}
 --
 -- Cara mengujinya: masukkan satu ImageLabel ke StarterGui, isi `Image` dengan
 -- `rbxgameasset://Images/coin`. Kalau gambarnya muncul, biarkan "name".
-local MODE: "name" | "id" = "name"
+local MODE: "name" | "id" = "id"
 
 -- Folder Asset Manager tempat gambar diunggah. Studio memakai "Images" untuk
 -- semua gambar; ini bukan pilihan kita.
@@ -69,29 +69,29 @@ export type Entry = {
 -- satu barisnya, dan salahnya muncul sebagai ikon yang tertukar -- bukan
 -- sebagai error.
 local ENTRIES: { [string]: Entry } = {
-	coin = { assetId = "", fallback = "$", glyph = "$" },
-	level = { assetId = "", fallback = "Lv", glyph = "Lv" },
-	plus = { assetId = "", fallback = "+", glyph = "+" },
+	coin = { assetId = "rbxassetid://103674182179091", fallback = "$", glyph = "$" },
+	level = { assetId = "rbxassetid://90691938624378", fallback = "Lv", glyph = "Lv" },
+	plus = { assetId = "rbxassetid://78960710515511", fallback = "+", glyph = "+" },
 
-	menu_join = { assetId = "", fallback = "Gabung", glyph = "" },
-	menu_create = { assetId = "", fallback = "Buat", glyph = "" },
-	menu_loadout = { assetId = "", fallback = "Senjata", glyph = "" },
-	menu_settings = { assetId = "", fallback = "Setelan", glyph = "" },
+	menu_join = { assetId = "rbxassetid://135058836021826", fallback = "Gabung", glyph = "" },
+	menu_create = { assetId = "rbxassetid://118534603150836", fallback = "Buat", glyph = "" },
+	menu_loadout = { assetId = "rbxassetid://79819947098966", fallback = "Senjata", glyph = "" },
+	menu_settings = { assetId = "rbxassetid://120762964252328", fallback = "Setelan", glyph = "" },
 
-	leaderboard = { assetId = "", fallback = "Papan", glyph = "" },
-	mode_normal = { assetId = "", fallback = "Normal", glyph = "" },
-	mode_hard = { assetId = "", fallback = "Hard", glyph = "" },
-	lock = { assetId = "", fallback = "Kunci", glyph = "!" },
-	crown = { assetId = "", fallback = "Host", glyph = "H" },
-	refresh = { assetId = "", fallback = "Segarkan", glyph = "" },
-	back = { assetId = "", fallback = "Kembali", glyph = "<" },
-	close = { assetId = "", fallback = "Tutup", glyph = "X" },
-	empty_rooms = { assetId = "", fallback = "Kosong", glyph = "" },
+	leaderboard = { assetId = "rbxassetid://120514990580462", fallback = "Papan", glyph = "" },
+	mode_normal = { assetId = "rbxassetid://85978126360831", fallback = "Normal", glyph = "" },
+	mode_hard = { assetId = "rbxassetid://138183727353105", fallback = "Hard", glyph = "" },
+	lock = { assetId = "rbxassetid://80302004977831", fallback = "Kunci", glyph = "!" },
+	crown = { assetId = "rbxassetid://131278977261176", fallback = "Host", glyph = "H" },
+	refresh = { assetId = "rbxassetid://113695184526987", fallback = "Segarkan", glyph = "" },
+	back = { assetId = "rbxassetid://75502886872108", fallback = "Kembali", glyph = "<" },
+	close = { assetId = "rbxassetid://91291134294262", fallback = "Tutup", glyph = "X" },
+	empty_rooms = { assetId = "rbxassetid://79160123751687", fallback = "Kosong", glyph = "" },
 
-	set_audio = { assetId = "", fallback = "Audio", glyph = "" },
-	set_graphics = { assetId = "", fallback = "Grafik", glyph = "" },
-	set_controls = { assetId = "", fallback = "Kontrol", glyph = "" },
-	set_display = { assetId = "", fallback = "Tampilan", glyph = "" },
+	set_audio = { assetId = "rbxassetid://105407552443015", fallback = "Audio", glyph = "" },
+	set_graphics = { assetId = "rbxassetid://97715158888792", fallback = "Grafik", glyph = "" },
+	set_controls = { assetId = "rbxassetid://109604104851109", fallback = "Kontrol", glyph = "" },
+	set_display = { assetId = "rbxassetid://81424728460299", fallback = "Tampilan", glyph = "" },
 }
 
 -- Rujukan gambar untuk satu kunci, atau nil kalau belum ada yang bisa dipakai.
