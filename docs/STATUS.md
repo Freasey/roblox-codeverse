@@ -310,6 +310,16 @@ Jujur, karena ini mudah disalahpahami sebagai "sudah beres":
   harus experience milik LOBBY (karena start place-nya sudah lobby), dan arena
   yang pindah ke dalamnya sebagai place kedua lewat Places → Create Place.
   Arena mendapat place ID baru; experience arena yang lama ditinggalkan.
+  Itu sudah dilakukan: arena sekarang place `127177469194073` di dalam
+  experience lobby, menggantikan `96331319966394` yang berdiri sendiri.
+
+  Satu jebakan kecil di dalam jebakan ini: halaman **Add a Place** di
+  Creator Dashboard TIDAK bisa dipakai untuk memindahkan place arena ke
+  sini. Dia menolak dengan "Cannot choose start places", karena place yang
+  berdiri sendiri selalu start place experience-nya, dan memindahkannya
+  keluar akan meninggalkan experience asalnya tanpa pintu masuk. Yang
+  benar membuat place KOSONG baru lalu mem-publish `.rbxl` arena ke sana;
+  tidak ada yang perlu dipindahkan, karena filenya sudah ada di disk.
 
   Sejak commit `1bbd8d2`, server lobby menguji reservasi ini **saat boot** dan
   mencetak `[RoomService] reservasi arena OK` atau warn yang menyebut kedua
