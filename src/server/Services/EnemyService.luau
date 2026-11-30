@@ -1125,6 +1125,37 @@ function EnemyService.getPosition(id: number): Vector3?
 	return enemy.position
 end
 
+-- Dorong satu musuh menjauh, mendatar.
+--
+-- Yang digeser `enemy.position`, bukan CFrame model-nya: posisi itu yang
+-- dipakai AI dan yang ditulis ulang ke CFrame tiap frame, jadi menggeser
+-- model saja akan tampak berpindah selama satu frame lalu kembali.
+--
+-- Mendatar saja, dan Y-nya dipertahankan: dorongan yang ikut mengubah
+-- ketinggian akan menanam musuh ke dalam lantai atau melemparnya ke udara,
+-- dan tidak ada satu pun bagian AI yang tahu cara turun lagi.
+--
+-- Musuh tidak kehilangan waypoint tujuannya, jadi yang terjadi sesudah
+-- didorong adalah dia berjalan maju lagi dari tempat barunya -- itu memang
+-- yang diinginkan: dorongan membeli WAKTU, bukan membatalkan serangannya.
+function EnemyService.shove(id: number, direction: Vector3, studs: number)
+	local enemy = active[id]
+	if enemy == nil or enemy.dead then
+		return
+	end
+	if studs ~= studs or studs <= 0 then
+		return
+	end
+
+	local flat = Vector3.new(direction.X, 0, direction.Z)
+	if flat.Magnitude < 1e-3 then
+		return
+	end
+
+	local moved = enemy.position + flat.Unit * studs
+	enemy.position = Vector3.new(moved.X, enemy.position.Y, moved.Z)
+end
+
 function EnemyService.liveTargets(): { CombatEffects.Target }
 	local targets: { CombatEffects.Target } = {}
 	for id, enemy in active do

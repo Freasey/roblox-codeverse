@@ -51,21 +51,16 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage.Shared
 local Balance = require(Shared.Modules.Balance)
 local Config = require(Shared.Config)
-local MatchUpgradeRules = require(Shared.Modules.MatchUpgradeRules)
-local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
 local ShopItems = require(Shared.Modules.ShopItems)
 local ShopRules = require(Shared.Modules.ShopRules)
 local Signal = require(Shared.Modules.Signal)
-local Types = require(Shared.Modules.Types)
-local Weapons = require(Shared.Modules.Weapons)
 
 local CoreService = require(script.Parent.CoreService)
 local EnemyService = require(script.Parent.EnemyService)
 local MatchService = require(script.Parent.MatchService)
 local MapService = require(script.Parent.MapService)
-local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 
 local ShopService = {}
 
@@ -83,7 +78,6 @@ local cash: { [number]: number } = {}
 -- Level dan alur senjata yang berlaku DI DALAM match ini, per UserId. Satu
 -- save per pemain, bukan per senjata, karena fase `Loadout` sudah mengunci
 -- senjata yang dipakai sampai match selesai.
-local matchWeapons: { [number]: Types.WeaponSave } = {}
 
 local purchases: { [string]: number } = {}
 local locked = false
@@ -129,7 +123,7 @@ local turrets: { Turret } = {}
 local effectsFolder: Folder? = nil
 local turretLoop: thread? = nil
 
-local limiter = RateLimit.newRegistry({ BuyShopItem = 2, UpgradeWeapon = 2 }, 2)
+local limiter = RateLimit.newRegistry({ BuyShopItem = 2 }, 2)
 
 local function getFolder(): Folder
 	local existing = effectsFolder
@@ -154,19 +148,6 @@ end
 -- Senjata yang berlaku di match ini untuk pemain itu. Save BARU kalau dia
 -- belum pernah upgrade, bukan nil: pemanggilnya menghitung stat, dan nil di
 -- sana berarti setiap pembaca harus menangani "belum punya" sendiri-sendiri.
--- Senjata yang TERAKHIR KALI dikirim ke tiap pemain, supaya perubahan data
--- yang tidak menyentuh senjata (koin, XP, material) tidak menyiarkan ulang
--- keadaan yang sama berkali-kali selama match.
-local lastWeaponSent: { [number]: string } = {}
-
-local function matchWeaponOf(userId: number): Types.WeaponSave
-	local existing = matchWeapons[userId]
-	if existing ~= nil then
-		return existing
-	end
-	return MatchUpgradeRules.freshSave()
-end
-
 -- Dikirim ke SATU pemain, bukan FireAllClients: saldo sekarang milik
 -- masing-masing orang, dan menyiarkannya ke semua berarti tiap client
 -- menampilkan saldo pemain yang terakhir berubah.
@@ -174,44 +155,9 @@ local function broadcastCashTo(player: Player)
 	Remotes.Events.MatchCoins:FireClient(player, math.floor(cashOf(player.UserId)))
 end
 
--- Senjata yang berlaku untuk pemain itu MENURUT PINTU YANG SAMA dengan yang
--- dipakai CombatService dan WeaponService, atau nil kalau datanya belum dimuat.
---
--- Dulu di sini `data.equippedWeapon` dibaca mentah-mentah. Itu dua kesalahan
--- sekaligus: senjata yang tidak lagi dimiliki pemain tetap disebut, dan --
--- yang jauh lebih sering terlihat -- data yang belum selesai dimuat dari
--- DataStore jatuh ke "weapon_starter" sebagai TEBAKAN.
-local function resolvedWeaponId(player: Player): string?
-	local data = PlayerDataService.get(player)
-	if data == nil then
-		return nil
-	end
-	local def = ProgressionRules.equippedWeapon(data, Weapons, Config.DEV_ALL_WEAPONS)
-	return def.id
-end
-
--- Panel upgrade untuk satu pemain. Tidak mengirim apa-apa selama datanya belum
--- ada: panel yang belum pernah menerima keadaan menulis "Senjata belum siap",
--- dan itu jujur. Tebakan yang salah tidak -- dia terbaca persis seperti
--- keadaan yang sah.
-local function broadcastUpgradeStateTo(player: Player)
-	local weaponId = resolvedWeaponId(player)
-	if weaponId == nil then
-		return
-	end
-	lastWeaponSent[player.UserId] = weaponId
-	local save = matchWeaponOf(player.UserId)
-	Remotes.Events.MatchUpgradeState:FireClient(player, {
-		weaponId = weaponId,
-		level = save.level,
-		path = save.path,
-	})
-end
-
 local function broadcastToAll()
 	for _, player in Players:GetPlayers() do
 		broadcastCashTo(player)
-		broadcastUpgradeStateTo(player)
 	end
 end
 
@@ -247,7 +193,6 @@ function ShopService.reset()
 	cash = {}
 	-- Level dan alur ikut dibuang. Inilah yang membuat alur jadi keputusan yang
 	-- diambil berkali-kali alih-alih sekali seumur akun.
-	matchWeapons = {}
 	purchases = {}
 	locked = false
 	-- Jaring pengaman antar match. Kalau Locker mati lewat jalur yang tidak
@@ -267,10 +212,6 @@ end
 -- Dibaca CombatService lewat suntikan di init.server.luau, bukan lewat require:
 -- CombatService tidak boleh bergantung ke service ini, dengan alasan yang sama
 -- seperti `setModifiers` dan `setGate`.
-function ShopService.getMatchWeapon(userId: number): Types.WeaponSave
-	return matchWeaponOf(userId)
-end
-
 function ShopService.getPurchases(): { [string]: number }
 	return table.clone(purchases)
 end
@@ -788,95 +729,6 @@ local function onBuy(player: Player, rawId: unknown)
 	)
 end
 
--- --------------------------------------------------------------------------
--- Upgrade senjata di dalam match
--- --------------------------------------------------------------------------
-
-local function rejectUpgrade(player: Player, reason: string)
-	Remotes.Events.ActionResult:FireClient(player, {
-		action = "UpgradeWeapon",
-		ok = false,
-		reason = reason,
-	})
-end
-
-local function onUpgradeWeapon(player: Player, rawWeaponId: unknown, rawPathId: unknown)
-	if not RateLimit.check(limiter, player.UserId, "UpgradeWeapon", os.clock()) then
-		return
-	end
-	if type(rawWeaponId) ~= "string" then
-		return
-	end
-	-- `pathId` yang bukan string jadi nil, bukan alasan untuk membatalkan:
-	-- di level selain titik percabangan dia memang diabaikan, dan menolak
-	-- seluruh upgrade karena argumen opsional yang salah bentuk berarti
-	-- client lama tidak bisa upgrade sama sekali.
-	local pathId: string? = if type(rawPathId) == "string" then rawPathId :: string else nil
-
-	if not MatchService.isParticipant(player) then
-		rejectUpgrade(player, "Kamu bukan peserta match ini.")
-		return
-	end
-
-	local data = PlayerDataService.get(player)
-	if data == nil then
-		return
-	end
-
-	-- Senjata yang di-upgrade adalah senjata yang SEDANG DIPAKAI, bukan yang
-	-- dikirim client. Id dari client cuma diperiksa kecocokannya, supaya
-	-- tombol yang ditekan di panel lama -- sesudah pemain ganti senjata --
-	-- tidak diam-diam menaikkan senjata yang lain.
-	if rawWeaponId ~= data.equippedWeapon then
-		rejectUpgrade(player, "Senjata itu bukan yang sedang kamu pakai.")
-		return
-	end
-
-	local def = Weapons[data.equippedWeapon]
-	local save = matchWeaponOf(player.UserId)
-
-	local ok, reason = MatchUpgradeRules.canUpgrade(def, save, {
-		state = MatchService.getState(),
-		cash = cashOf(player.UserId),
-		locked = locked,
-	}, pathId)
-
-	if not ok or def == nil then
-		rejectUpgrade(player, reason or "Upgrade ditolak.")
-		return
-	end
-
-	-- Harga dibaca dari save SEBELUM naik, dan cash dipotong SEBELUM save
-	-- diganti. Dibalik, pemain dibebani harga level berikutnya -- selisih yang
-	-- tidak akan terlihat sampai ada yang membandingkan angka di tombol dengan
-	-- cash yang hilang.
-	local price = MatchUpgradeRules.priceFor(def, save)
-	cash[player.UserId] = cashOf(player.UserId) - price
-	matchWeapons[player.UserId] = MatchUpgradeRules.applyUpgrade(def, save, pathId)
-
-	broadcastCashTo(player)
-	broadcastUpgradeStateTo(player)
-
-	Remotes.Events.ActionResult:FireClient(player, {
-		action = "UpgradeWeapon",
-		ok = true,
-		reason = nil,
-	})
-
-	local applied = matchWeapons[player.UserId]
-	print(
-		string.format(
-			"[ShopService] %s upgrade %s ke level %d%s (%d cash), sisa %d",
-			player.Name,
-			def.id,
-			applied.level,
-			if applied.path ~= save.path then string.format(" alur %s", applied.path) else "",
-			price,
-			math.floor(cashOf(player.UserId))
-		)
-	)
-end
-
 function ShopService.start()
 	if started then
 		return
@@ -889,7 +741,6 @@ function ShopService.start()
 	end
 
 	Remotes.Events.BuyShopItem.OnServerEvent:Connect(onBuy)
-	Remotes.Events.UpgradeWeapon.OnServerEvent:Connect(onUpgradeWeapon)
 
 	-- Cash dari musuh yang mati masuk ke YANG MEMBUNUHNYA. Musuh yang mati
 	-- tanpa pembunuh yang bisa ditunjuk -- zona jebakan, turret, mekanik boss
@@ -919,36 +770,10 @@ function ShopService.start()
 	end)
 
 	-- Pemain yang baru join -- termasuk yang rejoin ke match berjalan -- harus
-	-- langsung melihat saldo dan level senjatanya, bukan menunggu pembelian
-	-- berikutnya yang kebetulan menyiarkan ulang.
+	-- langsung melihat saldonya, bukan menunggu pembelian berikutnya yang
+	-- kebetulan menyiarkan ulang.
 	Players.PlayerAdded:Connect(function(player)
 		broadcastCashTo(player)
-		broadcastUpgradeStateTo(player)
-	end)
-
-	-- Dua langganan di bawah ini yang membuat panel upgrade menyebut senjata
-	-- yang benar, dan keduanya perlu.
-	--
-	-- Saat `PlayerAdded` di atas berjalan, data pemain BELUM ADA: dia dimuat
-	-- dari DataStore, dan itu yield. `onLoaded` mengisi kekosongan itu.
-	--
-	-- Tapi dimuat saja belum cukup. Senjata yang dipilih di lobby ikut sebagai
-	-- payload teleport, dan MatchService baru menuliskannya ke data SESUDAH
-	-- data itu selesai dimuat. Jadi tanpa `onUpdated`, panel menyebut senjata
-	-- yang tersimpan sebelum pemain memilih -- yang terlihat sebagai panel
-	-- Patch Wrench di tangan pemain yang jelas-jelas memegang Fork Bomb,
-	-- karena senjata di tangannya dipasang WeaponService lewat jalur lain yang
-	-- memang mencoba lagi.
-	PlayerDataService.onLoaded:Connect(function(player)
-		broadcastUpgradeStateTo(player)
-	end)
-
-	PlayerDataService.onUpdated:Connect(function(player)
-		local weaponId = resolvedWeaponId(player)
-		if weaponId == nil or lastWeaponSent[player.UserId] == weaponId then
-			return
-		end
-		broadcastUpgradeStateTo(player)
 	end)
 
 	MatchService.onStateChanged:Connect(function(next: MatchService.State, previous)
@@ -970,7 +795,6 @@ function ShopService.start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		RateLimit.forget(limiter, player.UserId)
-		lastWeaponSent[player.UserId] = nil
 	end)
 
 	turretLoop = task.spawn(function()

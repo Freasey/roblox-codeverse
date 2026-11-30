@@ -31,6 +31,7 @@ local Services = script.Services
 local Common = script.Common
 local ArenaBuilder = require(Common.ArenaBuilder)
 local BossService = require(Services.BossService)
+local BuffService = require(Services.BuffService)
 local CharacterService = require(Services.CharacterService)
 local CombatService = require(Services.CombatService)
 local MovementService = require(Services.MovementService)
@@ -38,6 +39,7 @@ local SceneryService = require(Common.SceneryService)
 local WeaponService = require(Services.WeaponService)
 local CoreService = require(Services.CoreService)
 local EnemyService = require(Services.EnemyService)
+local FormService = require(Services.FormService)
 local LeaderboardService = require(Common.LeaderboardService)
 local MapService = require(Services.MapService)
 local MatchService = require(Services.MatchService)
@@ -247,17 +249,34 @@ CombatService.setGate(MatchService.canAttack)
 -- yang sama dengan gerbangnya: CombatService tidak boleh bergantung ke
 -- ShopService, dan ShopService sudah bergantung ke MatchService.
 CombatService.setModifiers(ShopService.getModifiers)
--- Level dan alur senjata yang berlaku di match ini. Upgrade senjata sekarang
--- dibeli dengan cash di dalam match dan dimulai ulang tiap match, jadi yang
--- memegang angkanya ShopService -- bukan data permanen pemain.
-CombatService.setMatchWeaponSource(ShopService.getMatchWeapon)
--- Pengurangan damage yang masuk ke pemain (alur senjata "Bertahan", langkah 7
--- rancangan ulang arena). Arahnya sama dengan dua di atas tapi terbalik
--- pemiliknya: yang MEMBACA angkanya EnemyService, dan yang TAHU angkanya
--- CombatService -- karena dia yang memegang resolusi senjata per pemain. Jadi
--- EnemyService yang disuntik, bukan CombatService.
+
+-- Bentuk senjata dan pengali damage pemain, dua-duanya milik FormService:
+-- lima pilihan stat yang menentukan bentuk di wave 5 (lihat `FormRules`).
+--
+-- Tiga pembaca, satu sumber, dan itu syarat bukan kerapian. Kalau damage
+-- dihitung dari satu tempat sementara model di tangan dibaca dari tempat lain,
+-- suatu hari pemain akan memegang palu sambil memukul sekencang wrench -- dan
+-- tidak ada cara menebak mana dari keduanya yang benar.
+CombatService.setWeaponSource(FormService.weaponIdFor)
+CombatService.setDamageMultSource(FormService.damageMultFor)
+WeaponService.setWeaponSource(FormService.weaponIdFor)
+
+-- Kecepatan jalan: pilihan stat pemain dikali buff tim. Dikalikan di sini
+-- supaya MovementService tidak perlu mengenal dua layanan sekaligus.
+MovementService.setSpeedMultSource(function(userId: number)
+	return FormService.speedMultFor(userId) * BuffService.multipliers().speedMult
+end)
+-- Pemain yang sedang terpaku karena serangan besar tidak bisa berjalan, dan
+-- tidak bisa membatalkannya dengan berlari.
+MovementService.setRootedSource(CombatService.isRooted)
+
+-- Pengurangan damage yang masuk ke pemain. Arahnya terbalik dari dua di atas:
+-- yang MEMBACA angkanya EnemyService, dan yang TAHU angkanya CombatService --
+-- karena dia yang memegang buff tim yang sedang berlaku. Jadi EnemyService
+-- yang disuntik, bukan CombatService.
 EnemyService.setPlayerDamageTakenMult(CombatService.getPlayerDamageTakenMult)
 CombatService.start()
+FormService.start()
 
 -- Musuh cuma bergerak saat WaveActive. MatchService sendiri sudah memanggil
 -- clearAll() di transisinya; ini yang mengurus gerak.

@@ -29,11 +29,6 @@ local EVENT_NAMES = {
 	-- lihat ShopService.
 	"MatchCoins",
 	"MatchResult", -- S -> C: { won, waveReached, coins, xp, materials, unlocked }
-	-- S -> C, PER PEMAIN: { weaponId, level, path } yang berlaku di match ini.
-	-- Terpisah dari `ShopState` karena isinya milik satu pemain sementara
-	-- `ShopState` disiarkan ke semua -- satu payload untuk dua sifat yang
-	-- berbeda berarti salah satunya pasti salah alamat.
-	"MatchUpgradeState",
 	-- Room (place lobby)
 	--
 	-- Semuanya RemoteEvent, tidak satu pun RemoteFunction, dan itu disengaja.
@@ -88,7 +83,26 @@ local EVENT_NAMES = {
 	"MoveIntent", -- C -> S: string niat gerak
 
 	-- Combat (bagian 3.7)
-	"Attack", -- C -> S: Vector3 arah bidik
+	--
+	-- Satu remote untuk keempat slot kemampuan, bukan empat remote.
+	-- Payload-nya { slot, direction, charge }: slot mana yang ditekan, ke mana
+	-- pemain membidik, dan berapa lama tombolnya ditahan untuk lemparan yang
+	-- jaraknya diisi. Server yang memutuskan sisanya -- kemampuan apa yang
+	-- berlaku untuk bentuk senjatanya, cooldown-nya sudah lewat atau belum,
+	-- dan siapa yang kena.
+	--
+	-- Empat remote terpisah akan berarti empat tempat yang harus mengulang
+	-- pemeriksaan yang sama persis, dan yang satu lupa adalah lubang exploit
+	-- yang tidak terlihat dari tiga lainnya.
+	"UseAbility", -- C -> S: slot, Vector3 arah bidik, charge detik
+	-- S -> C, PER PEMAIN: { [slot] = sisa detik } supaya HUD bisa menggambar
+	-- jeda tiap tombol. Tanpa ini, empat tombol dengan empat cooldown terasa
+	-- seperti tombol yang kadang tidak berfungsi.
+	"AbilityState",
+	-- S -> C: proyektil yang harus digambar client. Server yang
+	-- mensimulasikannya; ini cuma pemberitahuan supaya ada yang terlihat
+	-- terbang.
+	"ProjectileFired",
 	"EnemyHit", -- S -> C: { id, damage, position } — untuk efek saja
 
 	-- Toko Match
@@ -99,11 +113,19 @@ local EVENT_NAMES = {
 	"BossState", -- S -> C: { bossId, hp, maxHp, alive } — lihat catatan di bawah
 	"ShowInfoCard", -- S -> C: bossId
 
+	-- Bentuk senjata dalam match (keluarga Wrench)
+	--
+	-- Lima pilihan stat menentukan bentuk senjata pemain di wave 5; lihat
+	-- `FormRules`. Pilihannya dikirim satu per satu, bukan sekaligus di akhir:
+	-- pemain memilih di jeda antar wave, dan tiap pilihan harus langsung
+	-- berlaku di wave berikutnya.
+	"ChooseStat", -- C -> S: "hp" | "speed" | "damage"
+	-- S -> C, PER PEMAIN: keadaan pilihan miliknya sendiri -- sudah memilih
+	-- apa saja, apa yang masih boleh, sisa waktu, dan bentuk yang sedang dia
+	-- tuju. Per pemain karena pilihan ini milik masing-masing orang.
+	"FormState",
+
 	-- Progres permanen (lobby)
-	-- `pathId` cuma dipakai saat naik KE level 4, titik percabangan alur
-	-- upgrade; di level lain dia diabaikan. Opsional di remote, wajib di level
-	-- 4 -- dan yang menegakkannya `ProgressionRules.canUpgrade`, bukan di sini.
-	"UpgradeWeapon", -- C -> S: weaponId, pathId?
 	"BuyWeapon", -- C -> S: weaponId
 	"CraftWeapon", -- C -> S: weaponId
 	"ActionResult", -- S -> C: { action, ok, reason } — lihat catatan di bawah

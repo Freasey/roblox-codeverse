@@ -41,26 +41,35 @@ export type BossState = {
 	alive: boolean,
 }
 
--- Level dan alur senjata yang berlaku di match ini, untuk pemain INI.
--- Dikirim server per pemain, bukan disiarkan ke semua: upgrade senjata milik
--- masing-masing orang.
-export type UpgradeState = {
-	weaponId: string,
-	level: number,
-	path: string,
+-- Lima pilihan stat pemain INI dan bentuk senjata yang lahir darinya.
+-- Dikirim server per pemain, bukan disiarkan ke semua: pilihan ini milik
+-- masing-masing orang, dan empat pemain bisa berakhir dengan empat bentuk
+-- yang berbeda.
+export type FormState = {
+	picks: { hp: number, speed: number, damage: number },
+	available: { string },
+	pending: boolean,
+	pickIndex: number?,
+	picksTotal: number,
+	seconds: number,
+	-- Bentuk yang sedang dia tuju, sebelum dia sampai ke sana.
+	headingTo: string?,
+	-- Bentuk yang sudah terkunci, nil sebelum wave 5.
+	formId: string?,
+	grants: number,
 }
 
 MatchStore.onMatchState = Signal.new() :: Signal.Signal<MatchState>
 MatchStore.onCoins = Signal.new() :: Signal.Signal<number>
 MatchStore.onShopState = Signal.new() :: Signal.Signal<ShopState>
 MatchStore.onBossState = Signal.new() :: Signal.Signal<BossState>
-MatchStore.onUpgradeState = Signal.new() :: Signal.Signal<UpgradeState>
+MatchStore.onFormState = Signal.new() :: Signal.Signal<FormState>
 
 local matchState: MatchState? = nil
 local coins = 0
 local shopState: ShopState = { open = false, locked = false, purchases = {}, suspended = false }
 local bossState: BossState? = nil
-local upgradeState: UpgradeState? = nil
+local formState: FormState? = nil
 local started = false
 
 local function isNumber(value: unknown): boolean
@@ -115,20 +124,21 @@ function MatchStore.start()
 		MatchStore.onShopState:Fire(shopState)
 	end)
 
-	Remotes.Events.MatchUpgradeState.OnClientEvent:Connect(function(raw: unknown)
+	Remotes.Events.FormState.OnClientEvent:Connect(function(raw: unknown)
 		if type(raw) ~= "table" then
 			return
 		end
 		local payload = raw :: { [string]: unknown }
 		if
-			type(payload.weaponId) ~= "string"
-			or not isNumber(payload.level)
-			or type(payload.path) ~= "string"
+			type(payload.picks) ~= "table"
+			or type(payload.available) ~= "table"
+			or type(payload.pending) ~= "boolean"
+			or not isNumber(payload.seconds)
 		then
 			return
 		end
-		upgradeState = raw :: UpgradeState
-		MatchStore.onUpgradeState:Fire(upgradeState :: UpgradeState)
+		formState = raw :: FormState
+		MatchStore.onFormState:Fire(formState :: FormState)
 	end)
 
 	Remotes.Events.BossState.OnClientEvent:Connect(function(raw: unknown)
@@ -166,8 +176,8 @@ function MatchStore.getShopState(): ShopState
 	return shopState
 end
 
-function MatchStore.getUpgradeState(): UpgradeState?
-	return upgradeState
+function MatchStore.getFormState(): FormState?
+	return formState
 end
 
 function MatchStore.getBossState(): BossState?

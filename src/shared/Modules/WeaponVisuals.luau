@@ -45,6 +45,13 @@ export type Weapon = {
 	pieces: { Piece },
 }
 
+-- Nama ketiga senjata baru belum dikunci, jadi id-nya ditaruh di sini: kalau
+-- berubah, satu baris di file ini dan satu baris di Weapons.luau, bukan
+-- pencarian teks ke seluruh tabel.
+local ID_HAMMER = "weapon_hammer"
+local ID_ROD = "weapon_rod"
+local ID_SHIELD = "weapon_shield"
+
 local STEEL = Color3.fromRGB(58, 64, 76)
 local DARK = Color3.fromRGB(26, 30, 38)
 local ACCENT = Color3.fromRGB(0, 212, 255)
@@ -245,6 +252,271 @@ local WEAPONS: { [string]: Weapon } = {
 				color = WARM,
 				material = "Neon",
 				transparency = 0.25,
+			},
+		},
+	},
+
+	-- Hotfix Hammer. Senjata paling lambat dan paling besar damage-nya di
+	-- keluarga jarak dekat, dan siluetnya harus mengatakan itu sebelum pemain
+	-- memukul sekali pun. Caranya satu: perbandingan tebal. Gagangnya 0.38
+	-- stud, kepalanya 1.32 — lebih dari tiga kali lipat, jadi dari jauh yang
+	-- terbaca adalah massa yang menggantung di ujung tongkat, bukan garis.
+	--
+	-- Kepalanya lebih TINGGI dari lebarnya (1.55 lawan 1.32), dan itu hasil
+	-- koreksi: versi pertama memakai kepala kubus 1.15, dan dari tiga perempat
+	-- belakang siluetnya nyaris sama dengan Patch Wrench — dua-duanya "tongkat
+	-- dengan kotak di ujung". Yang memisahkan keduanya adalah tinggi massa di
+	-- ujung, bukan lebarnya, karena rahang kunci pas juga lebar.
+	--
+	-- Panjangnya 3.6, di antara Patch Wrench (3.1) dan Packet Rifle (4.2).
+	-- Sengaja tidak lebih panjang dari itu: yang membedakan palu dari kunci
+	-- pas adalah ketebalan ujungnya, dan menambah panjang justru menggeser
+	-- bacaannya ke arah senjata jarak jauh.
+	[ID_HAMMER] = {
+		id = ID_HAMMER,
+		name = "Hotfix Hammer",
+		kind = "melee",
+		muzzle = Vector3.new(0, 0, -3.6),
+		pieces = {
+			{
+				name = "Grip",
+				shape = "Block",
+				size = Vector3.new(0.46, 0.46, 1.5),
+				offset = Vector3.new(0, 0, -0.45),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Shaft",
+				shape = "Block",
+				size = Vector3.new(0.38, 0.38, 1.3),
+				offset = Vector3.new(0, 0, -1.75),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Kerah di pertemuan gagang dan kepala. Tanpa ini kepala terlihat
+			-- menempel begitu saja; dengan ini ada transisi tebal yang
+			-- membuat kepalanya terbaca sebagai beban, bukan kotak nempel.
+			{
+				name = "Collar",
+				shape = "Block",
+				size = Vector3.new(0.62, 0.62, 0.4),
+				offset = Vector3.new(0, 0, -2.3),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "HeadCore",
+				shape = "Block",
+				size = Vector3.new(1.15, 1.4, 1.1),
+				offset = Vector3.new(0, 0, -2.95),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Muka pemukul sedikit lebih lebar dari kepalanya, supaya ujungnya
+			-- punya bibir yang terbaca dari samping.
+			{
+				name = "Face",
+				shape = "Block",
+				size = Vector3.new(1.32, 1.55, 0.24),
+				offset = Vector3.new(0, 0, -3.56),
+				color = DARK,
+				material = "Metal",
+			},
+			-- Lug di punggung kepala. Menambah tinggi di satu sisi saja, jadi
+			-- siluetnya tidak simetris atas-bawah seperti rahang kunci pas.
+			{
+				name = "Lug",
+				shape = "Block",
+				size = Vector3.new(0.85, 0.5, 0.55),
+				offset = Vector3.new(0, 0.95, -2.95),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Charge",
+				shape = "Block",
+				size = Vector3.new(0.16, 0.16, 0.9),
+				offset = Vector3.new(0, 0.26, -1.75),
+				color = ACCENT,
+				material = "Neon",
+				transparency = 0.2,
+			},
+		},
+	},
+
+	-- Debug Rod. Kebalikan Hammer: cepat, ringan, satu target. Siluetnya garis
+	-- lurus paling tipis di keluarganya — badan 0.2 stud, seperempat tebal
+	-- gagang palu.
+	--
+	-- Ini satu-satunya senjata yang neon-nya dominan, dan itu memang
+	-- permintaannya. Tapi neon-nya tetap ditempel pada badan yang punya
+	-- bentuk: inti Metal tipis, selongsong neon di atasnya, cincin baja yang
+	-- memotong cahayanya di tengah, bola di ujung. Balok Neon polos akan hilang
+	-- jadi garis tanpa arah begitu dilihat dari jauh.
+	--
+	-- Panjangnya 3.85: melee terpanjang, lebih panjang dari Hammer, tapi tetap
+	-- di bawah Packet Rifle (4.2). Percobaan pertama memakai 4.1 dan itu salah
+	-- — selisih 0.1 stud dengan senapan tidak terbaca dari jauh, dan tongkat
+	-- sepanjang senapan menghapus satu-satunya petunjuk jangkauan yang dipunyai
+	-- pemain. Ini satu-satunya tempat aturan "panjang = jangkauan" dilanggar,
+	-- dan dilanggar sadar: "tongkat panjang" adalah inti bentuknya. Yang
+	-- menahan salah baca adalah tebalnya, karena tidak ada senjata jarak jauh
+	-- yang setipis ini.
+	[ID_ROD] = {
+		id = ID_ROD,
+		name = "Debug Rod",
+		kind = "melee",
+		muzzle = Vector3.new(0, 0, -3.85),
+		pieces = {
+			-- Cylinder sumbunya di X (lihat Drum/Tube pada Fork Bomb), jadi
+			-- semua potongan tongkat ini diputar 90 derajat di Y supaya
+			-- sumbunya mengarah ke depan.
+			{
+				name = "Grip",
+				shape = "Cylinder",
+				size = Vector3.new(1.3, 0.42, 0.42),
+				offset = Vector3.new(0, 0, -0.55),
+				rotation = Vector3.new(0, 90, 0),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Collar",
+				shape = "Cylinder",
+				size = Vector3.new(0.28, 0.56, 0.56),
+				offset = Vector3.new(0, 0, -1.32),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Shaft",
+				shape = "Cylinder",
+				size = Vector3.new(2.4, 0.2, 0.2),
+				offset = Vector3.new(0, 0, -2.5),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Selongsong neon menyelimuti hampir seluruh badan, bukan
+			-- sepotong di tengah: percobaan pertama memakai selongsong pendek
+			-- yang lebih gemuk, dan hasilnya terbaca sebagai gada, bukan
+			-- garis. Yang dijaga adalah tipisnya, 0.28 stud.
+			{
+				name = "Sleeve",
+				shape = "Cylinder",
+				size = Vector3.new(2.1, 0.28, 0.28),
+				offset = Vector3.new(0, 0, -2.5),
+				rotation = Vector3.new(0, 90, 0),
+				color = ACCENT,
+				material = "Neon",
+				transparency = 0.1,
+			},
+			-- Cincin baja di tengah selongsong. Dia yang membuat tongkatnya
+			-- punya bentuk dan bukan sekadar batang Neon: garis cahayanya
+			-- terpotong jadi dua ruas, jadi arah dan panjangnya terbaca.
+			{
+				name = "MidBand",
+				shape = "Cylinder",
+				size = Vector3.new(0.22, 0.42, 0.42),
+				offset = Vector3.new(0, 0, -2.5),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Tip",
+				shape = "Ball",
+				size = Vector3.new(0.4, 0.4, 0.4),
+				offset = Vector3.new(0, 0, -3.72),
+				color = ACCENT,
+				material = "Neon",
+			},
+		},
+	},
+
+	-- Firewall Shield. Satu-satunya dari ketiganya yang bukan tongkat, dan itu
+	-- justru kelebihannya: bundar di antara lima bentuk memanjang terbaca
+	-- dalam sekejap, bahkan dari belakang punggung pemain.
+	--
+	-- Karena bentuknya lebar bukan panjang, aturan "panjang = jangkauan" tidak
+	-- berlaku di sini: muzzle-nya cuma 1.25 stud ke depan, tapi mukanya 2.7
+	-- stud. Tidak ada senjata lain yang punya siluet selebar itu.
+	--
+	-- Diameternya dibatasi 2.9 (pelek) dan dinaikkan 0.25 stud dari telapak
+	-- tangan karena alasan yang bukan estetika: pada percobaan pertama
+	-- mukanya 3.2 dan tepi bawahnya menyentuh lantai saat pemain berdiri.
+	--
+	-- Semua lingkaran dibangun dari Cylinder yang diputar 90 derajat di Y
+	-- supaya sumbunya ke depan dan mukanya menghadap pemain lawan — pola yang
+	-- sama dengan Drum dan Tube pada Fork Bomb.
+	[ID_SHIELD] = {
+		id = ID_SHIELD,
+		name = "Firewall Shield",
+		kind = "melee",
+		muzzle = Vector3.new(0, 0.25, -1.25),
+		pieces = {
+			-- Bibir pelek sedikit lebih besar dari mukanya, supaya tepinya
+			-- tetap terbaca waktu perisainya dilihat agak menyamping.
+			{
+				name = "Rim",
+				shape = "Cylinder",
+				size = Vector3.new(0.18, 2.9, 2.9),
+				offset = Vector3.new(0, 0.25, -0.86),
+				rotation = Vector3.new(0, 90, 0),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "Face",
+				shape = "Cylinder",
+				size = Vector3.new(0.24, 2.7, 2.7),
+				offset = Vector3.new(0, 0.25, -0.88),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Dua lingkaran sepusat sebagai motif. Masing-masing maju sedikit
+			-- dari yang di belakangnya supaya betul-betul terlihat bertingkat,
+			-- bukan saling tenggelam.
+			{
+				name = "RingOuter",
+				shape = "Cylinder",
+				size = Vector3.new(0.14, 2.0, 2.0),
+				offset = Vector3.new(0, 0.25, -1.04),
+				rotation = Vector3.new(0, 90, 0),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "RingInner",
+				shape = "Cylinder",
+				size = Vector3.new(0.14, 1.25, 1.25),
+				offset = Vector3.new(0, 0.25, -1.1),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Core",
+				shape = "Cylinder",
+				size = Vector3.new(0.16, 0.66, 0.66),
+				offset = Vector3.new(0, 0.25, -1.17),
+				rotation = Vector3.new(0, 90, 0),
+				color = ACCENT,
+				material = "Neon",
+			},
+			-- Pegangan di sisi dalam, satu-satunya potongan di belakang muka
+			-- perisai. Dia yang membuat perisainya terbaca dipegang, bukan
+			-- melayang menempel di telapak tangan.
+			{
+				name = "Handle",
+				shape = "Block",
+				size = Vector3.new(0.18, 0.62, 0.5),
+				offset = Vector3.new(0, 0.25, -0.55),
+				color = DARK,
+				material = "SmoothPlastic",
 			},
 		},
 	},

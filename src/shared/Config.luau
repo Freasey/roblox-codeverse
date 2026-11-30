@@ -96,6 +96,20 @@ Config.ROOM_TTL_SECONDS = 900
 -- keadaannya tanpa menyentuh konstanta global.
 Config.DEV_ALL_WEAPONS = false
 
+-- Memaksa satu bentuk senjata keluarga Wrench sejak wave 1, melewati lima
+-- pilihan stat yang biasanya menentukannya.
+--
+-- Ada karena tanpa itu, mengubah satu angka pada serangan palu berarti
+-- memainkan empat wave lebih dulu untuk melihat akibatnya -- setiap kali.
+-- Isinya id bentuk ("weapon_hammer", "weapon_rod", "weapon_shield"); string
+-- kosong berarti mati.
+--
+-- Sama seperti `DEV_ALL_WEAPONS`: hidup di memori saja, tidak pernah menyentuh
+-- DataStore, dan TIDAK PERNAH ikut ter-commit dalam keadaan hidup. Satu build
+-- yang ter-publish dengan flag ini berisi membuat semua pemain melewati
+-- seluruh sistem pilihan tanpa ada yang tahu kenapa.
+Config.DEV_FORCE_FORM = ""
+
 -- Skema data default untuk player baru.
 -- Tambah field baru di sini; data lama otomatis diisi default (lihat reconcile
 -- di Modules/DataSchema.luau). Tidak perlu naik DATASTORE_NAME selama yang

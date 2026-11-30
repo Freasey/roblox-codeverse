@@ -19,7 +19,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
-local Balance = require(Shared.Modules.Balance)
 local DataSchema = require(Shared.Modules.DataSchema)
 local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local RateLimit = require(Shared.Modules.RateLimit)
@@ -44,7 +43,6 @@ local PROGRESSION_STATE = "Lobby"
 local ProgressionService = {}
 
 local limiter = RateLimit.newRegistry({
-	UpgradeWeapon = 2,
 	BuyWeapon = 2,
 	CraftWeapon = 2,
 }, 2)
@@ -76,84 +74,6 @@ local function prepare(player: Player, action: string, rawId: unknown): (string?
 	end
 
 	return rawId :: string, data
-end
-
-local function onUpgrade(player: Player, rawId: unknown, rawPathId: unknown)
-	local weaponId, data = prepare(player, "UpgradeWeapon", rawId)
-	if weaponId == nil or data == nil then
-		return
-	end
-
-	-- `pathId` opsional, jadi argumen yang bukan string dibuang jadi nil alih-
-	-- alih membatalkan seluruh aksi: client lama yang cuma mengirim `weaponId`
-	-- harus tetap bisa meng-upgrade senjata di level yang tidak butuh pilihan
-	-- alur. Yang menolak kalau pilihannya memang wajib adalah `canUpgrade`,
-	-- dengan pesan yang menyebutkan apa yang kurang.
-	local pathId: string? = if type(rawPathId) == "string" then rawPathId else nil
-
-	local def = Weapons[weaponId]
-	local save = if def ~= nil then data.weapons[weaponId] else nil
-	-- Harga dihitung dari level yang tersimpan di server. Kalau senjatanya
-	-- belum dimiliki, level 1 dipakai cuma supaya harganya punya nilai; aksinya
-	-- tetap ditolak canUpgrade karena `weapons[id]` nil.
-	local price = Balance.upgradePrice(if save ~= nil then save.level else 1)
-
-	local ok, reason = ProgressionRules.canUpgrade(def, {
-		state = PROGRESSION_STATE,
-		data = data,
-	}, price, pathId)
-
-	if not ok or def == nil or save == nil then
-		respond(player, "UpgradeWeapon", false, reason)
-		return
-	end
-
-	-- Dihitung SEBELUM `update`, dari save yang belum naik level: begitu
-	-- `entry.level` bertambah, `pathChoiceRequired` sudah tidak berlaku lagi
-	-- untuk level yang sama, dan menghitungnya di dalam callback berarti
-	-- jawabannya bergantung pada urutan dua baris di dalam satu fungsi.
-	local appliedPath = ProgressionRules.pathToApply(def, save, pathId)
-
-	PlayerDataService.update(player, function(d)
-		local entry = d.weapons[def.id]
-		if entry == nil then
-			return
-		end
-		d.coins -= price
-		entry.level += 1
-		if appliedPath ~= nil then
-			entry.path = appliedPath
-		end
-	end)
-
-	respond(player, "UpgradeWeapon", true, nil)
-
-	-- Pilihan alur dicetak terpisah, dan sengaja disebut PERMANEN di log:
-	-- ini satu-satunya baris di Output yang menandai keputusan yang tidak bisa
-	-- dibatalkan, dan kalau ada pemain yang melaporkan alurnya salah, baris ini
-	-- yang menjawab apakah servernya menerima pilihan yang berbeda dari yang
-	-- dia tekan.
-	if appliedPath ~= nil then
-		local path = ProgressionRules.findPath(def, appliedPath)
-		print(
-			string.format(
-				"[ProgressionService] %s mengunci alur %s untuk %s -- permanen",
-				player.Name,
-				if path ~= nil then path.name else appliedPath,
-				def.id
-			)
-		)
-	end
-
-	print(
-		string.format(
-			"[ProgressionService] %s upgrade %s ke level %d (%d koin)",
-			player.Name,
-			def.id,
-			data.weapons[def.id].level,
-			price
-		)
-	)
 end
 
 local function onBuy(player: Player, rawId: unknown)
@@ -215,32 +135,20 @@ local function onCraft(player: Player, rawId: unknown)
 	print(string.format("[ProgressionService] %s craft %s", player.Name, def.id))
 end
 
--- Handler upgrade LOBBY, diparkir. Tidak disambung ke remote mana pun selama
--- upgrade senjata hidup di dalam match (lihat `start` di bawah), tapi tetap
--- diekspor supaya menyalakannya lagi cukup satu baris di `start` -- dan supaya
--- dia tidak terbaca sebagai kode mati yang aman dihapus.
-ProgressionService.upgradeFromLobby = onUpgrade
-
 function ProgressionService.start()
 	if started then
 		return
 	end
 	started = true
 
-	-- `UpgradeWeapon` SENGAJA tidak disambung di sini lagi. Upgrade senjata
-	-- pindah ke dalam match dan dibayar cash, jadi yang memegang remote itu
-	-- sekarang ShopService.
+	-- Tidak ada remote upgrade di sini, dan sekarang memang tidak ada upgrade
+	-- permanen sama sekali.
 	--
-	-- Bukan dibiarkan tersambung dengan gerbang state yang kebetulan tidak
-	-- bertabrakan: `OnServerEvent` boleh punya banyak pendengar, jadi dua
-	-- handler akan sama-sama jalan untuk tiap tembakan. Hari ini keduanya
-	-- aman karena gerbangnya berbeda (`Lobby` di sini, `Intermission` di
-	-- sana), tapi satu perubahan state di salah satu sisi akan membuat satu
-	-- upgrade dipotong DUA KALI dari dua mata uang yang berbeda -- dan yang
-	-- pertama terlihat cuma koin yang berkurang tanpa sebab.
-	--
-	-- `onUpgrade` dan seluruh aturannya dibiarkan utuh: dia masih benar, dan
-	-- dia yang dipakai lagi kalau upgrade lobby dinyalakan kembali.
+	-- Senjata berkembang HANYA di dalam match, lewat lima pilihan stat yang
+	-- dimulai ulang tiap match (`FormRules`). Handler upgrade lobby yang dulu
+	-- diparkir di file ini sudah dihapus bersama sistem levelnya: kode mati
+	-- yang "siap dinyalakan lagi" cuma menunda keputusan, dan yang membacanya
+	-- enam bulan lagi tidak akan tahu mana dari dua sistem itu yang berlaku.
 	Remotes.Events.BuyWeapon.OnServerEvent:Connect(onBuy)
 	Remotes.Events.CraftWeapon.OnServerEvent:Connect(onCraft)
 

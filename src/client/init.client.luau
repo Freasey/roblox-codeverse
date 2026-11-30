@@ -19,6 +19,7 @@ local Controllers = script.Controllers
 -- `Common`. Namanya sengaja bukan `Controllers`: Rojo menggandakan folder
 -- kalau nama node di project file sama dengan nama folder yang ada di disk.
 local Common = script.Common
+local AbilityBarController = require(Controllers.AbilityBarController)
 local CameraController = require(Controllers.CameraController)
 local CharacterAnimatorController = require(Controllers.CharacterAnimatorController)
 local FxController = require(Controllers.FxController)
@@ -29,7 +30,7 @@ local InputController = require(Controllers.InputController)
 local MatchStore = require(Controllers.MatchStore)
 local ProfileStore = require(Common.ProfileStore)
 local ResultController = require(Controllers.ResultController)
-local ShopController = require(Controllers.ShopController)
+local FormController = require(Controllers.FormController)
 local SoundVolumes = require(Common.SoundVolumes)
 local StanceController = require(Controllers.StanceController)
 local TutorialController = require(Controllers.TutorialController)
@@ -80,7 +81,8 @@ GuideController.start()
 HudController.start()
 InputController.start()
 ResultController.start()
-ShopController.start()
+AbilityBarController.start()
+FormController.start()
 InfoCardController.start()
 TutorialController.start()
 

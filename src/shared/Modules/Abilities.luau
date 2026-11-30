@@ -124,6 +124,11 @@ export type Ability = {
 
 export type Set = {
 	weaponId: string,
+	-- Nama yang dibaca pemain. Disimpan di sini, bukan di `Weapons.luau`,
+	-- karena tiga dari empat bentuk ini belum jadi entri senjata di sana --
+	-- mereka tidak dibeli, tidak dimiliki, dan tidak punya level; mereka
+	-- hadiah dari lima pilihan stat.
+	displayName: string,
 	light: Ability,
 	heavy: Ability,
 	ranged: Ability,
@@ -136,6 +141,17 @@ export type Set = {
 -- untuk memeriksa: client yang mengaku menahan 0.001 detik lalu meminta
 -- `heavy` tidak boleh dilayani. Satu angka, dua pembaca.
 Abilities.HOLD_SECONDS = 0.22
+
+-- Damage dasar seluruh keluarga Wrench, sebelum dikali `damageMult` kemampuan
+-- dan sebelum dikali pilihan stat pemain.
+--
+-- Satu angka untuk keempat bentuk, bukan satu per bentuk, karena yang
+-- membedakan bentuk memang bukan "senjata ini lebih besar angkanya" melainkan
+-- bagaimana angka yang sama dikeluarkan: sekali besar dan lambat, atau
+-- berkali-kali kecil dan cepat. Nilainya disamakan dengan damage dasar Patch
+-- Wrench yang lama supaya seluruh penyetelan musuh yang sudah ada tetap
+-- berlaku, dan ada unit test yang menjaga keduanya tetap sama.
+Abilities.BASE_DAMAGE = 25
 
 -- Buff `support` seragam untuk keempat bentuk: lama berlakunya dan jedanya
 -- sama, yang berbeda cuma ISI buff-nya. Itu membuat tombol F punya irama yang
@@ -152,6 +168,7 @@ local SETS: { [string]: Set } = {
 	-- sebelum memilih. Tugasnya mengajarkan empat tombol, bukan punya ciri.
 	weapon_starter = {
 		weaponId = "weapon_starter",
+		displayName = "Patch Wrench",
 		light = {
 			id = "wrench_light",
 			name = "Pukul",
@@ -219,6 +236,7 @@ local SETS: { [string]: Set } = {
 	-- dulu, bukan kalau kamu panik.
 	weapon_hammer = {
 		weaponId = "weapon_hammer",
+		displayName = "Hotfix Hammer",
 		light = {
 			id = "hammer_light",
 			name = "Hantam",
@@ -281,6 +299,7 @@ local SETS: { [string]: Set } = {
 	-- satunya bentuk yang serangan besarnya ditahan, bukan ditekan sekali.
 	weapon_rod = {
 		weaponId = "weapon_rod",
+		displayName = "Debug Rod",
 		light = {
 			id = "rod_light",
 			name = "Tusuk",
@@ -347,6 +366,7 @@ local SETS: { [string]: Set } = {
 	-- berharga daripada damage yang sama besarnya.
 	weapon_shield = {
 		weaponId = "weapon_shield",
+		displayName = "Firewall Shield",
 		light = {
 			id = "shield_light",
 			name = "Bentur",
@@ -415,6 +435,11 @@ local SETS: { [string]: Set } = {
 local SLOTS: { Slot } = { "light", "heavy", "ranged", "support" }
 Abilities.SLOTS = SLOTS
 
+function Abilities.nameOf(weaponId: string): string
+	local set = SETS[weaponId]
+	return if set ~= nil then set.displayName else weaponId
+end
+
 function Abilities.setFor(weaponId: string): Set?
 	return SETS[weaponId]
 end
@@ -477,6 +502,9 @@ function Abilities.validate(): (boolean, string?)
 	for weaponId, set in SETS do
 		if set.weaponId ~= weaponId then
 			return false, string.format("%s menyimpan weaponId %s", weaponId, set.weaponId)
+		end
+		if set.displayName == "" then
+			return false, string.format("%s tanpa nama yang bisa dibaca pemain", weaponId)
 		end
 
 		for _, slot in SLOTS do

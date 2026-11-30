@@ -70,7 +70,11 @@ local cases = {
 			-- detik. Bentuk boleh menyimpang, tapi tidak boleh sampai dua kali
 			-- lipat atau separuhnya -- di situ pilihan berhenti soal gaya main
 			-- dan mulai soal mana yang jelas lebih kuat.
-			local base = Weapons.weapon_starter.baseDamage
+			local base = Abilities.BASE_DAMAGE
+			-- Damage dasar keluarga ini harus tetap sama dengan Patch Wrench
+			-- lama: seluruh HP musuh dan jumlah pukulan sampai mati disetel
+			-- terhadap angka itu.
+			assertEquals(base, Weapons.weapon_starter.baseDamage, "damage dasar keluarga")
 			local target = base / Weapons.weapon_starter.cooldown
 
 			local ids = { "weapon_starter" }

@@ -38,6 +38,31 @@ type Entry = {
 local entries: { [number]: Entry } = {}
 local accumulator = 0
 
+-- Dua suntikan dari luar, dengan alasan yang sama seperti `setGate` di
+-- CombatService: yang memegang jawabannya adalah layanan yang bergantung ke
+-- MatchService, dan MovementService tidak boleh ikut bergantung ke sana.
+--
+-- `speedMultSource` -- pilihan stat kecepatan pemain, dikali buff tim.
+-- `rootedSource`    -- sedang terpaku di tempat karena serangan besar.
+--
+-- Keduanya dibaca TIAP FRAME di loop di bawah, jadi keduanya harus murah;
+-- yang menyediakannya mengembalikan angka yang sudah tersimpan, bukan
+-- menghitung ulang.
+local speedMultSource: (number) -> number = function(_userId: number)
+	return 1
+end
+local rootedSource: (number) -> boolean = function(_userId: number)
+	return false
+end
+
+function MovementService.setSpeedMultSource(fn: (number) -> number)
+	speedMultSource = fn
+end
+
+function MovementService.setRootedSource(fn: (number) -> boolean)
+	rootedSource = fn
+end
+
 -- Atribut dikirim ulang paling cepat 10 kali per detik, bukan tiap frame.
 --
 -- Atribut direplikasi ke SEMUA client, jadi menuliskannya 60 kali per detik
@@ -150,8 +175,21 @@ local function step(dt: number)
 					entry.stamina = MoveRules.stepStamina(entry.stamina, resolved, moving, dt)
 				end
 
-				humanoid.WalkSpeed = MoveRules.speedFor(resolved)
-				humanoid.JumpHeight = MoveRules.jumpHeightFor(resolved)
+				-- Terpaku mengalahkan segalanya, termasuk lari dan dash.
+				-- Serangan besar yang membuat pemain berhenti sejenak adalah
+				-- harga yang dibayar untuk damage-nya; kalau harga itu bisa
+				-- dibatalkan dengan menahan Shift, dia bukan harga.
+				if rootedSource(player.UserId) then
+					humanoid.WalkSpeed = 0
+					humanoid.JumpHeight = 0
+				else
+					local mult = speedMultSource(player.UserId)
+					if mult ~= mult or mult <= 0 then
+						mult = 1
+					end
+					humanoid.WalkSpeed = MoveRules.speedFor(resolved) * mult
+					humanoid.JumpHeight = MoveRules.jumpHeightFor(resolved)
+				end
 
 				local character = humanoid.Parent
 				if character ~= nil then

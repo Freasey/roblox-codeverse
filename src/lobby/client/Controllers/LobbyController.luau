@@ -19,7 +19,7 @@
 -- Mockup menu menggambar tombol "Upgrade 50 koin" di panel detail, dan
 -- catatannya sendiri menandai itu sebagai hal yang belum diputuskan. Yang
 -- berlaku di game ini: upgrade senjata hidup DI DALAM match, dibayar cash
--- match, dan dimulai ulang tiap match (`MatchUpgradeRules`). Tidak ada level
+-- match, dan dimulai ulang tiap match (`FormRules`). Tidak ada level
 -- senjata permanen yang bisa dinaikkan dari lobby.
 --
 -- Versi panel ini sebelumnya menggambar tombol "Upgrade <harga>" yang
@@ -71,7 +71,18 @@ local MAIN_WIDTH = CONTENT_WIDTH - DETAIL_WIDTH - PANEL_GAP
 -- Urutan tampil dipatok di sini, bukan dari iterasi tabel: urutan iterasi
 -- tabel Luau tidak dijamin, jadi tanpa daftar ini susunan kartu bisa berbeda
 -- tiap kali client dibuka.
-local WEAPON_ORDER = { "weapon_starter", "weapon_ranged", "weapon_boss_a" }
+-- Senjata yang ditawarkan di Loadout.
+--
+-- Packet Rifle dan Fork Bomb SENGAJA tidak ada di sini sekarang. Keduanya
+-- masih utuh di `Weapons.luau` -- definisi, alur, harga, resep -- tapi arena
+-- tidak lagi membaca senjata dari data pemain: senjata di sana lahir dari lima
+-- pilihan stat (`FormRules`), dan keluarga Wrench satu-satunya yang punya
+-- kemampuan untuk sistem itu.
+--
+-- Menampilkannya sebagai kartu yang bisa dipakai berarti menjanjikan sesuatu
+-- yang tidak akan terjadi: pemain memilih Packet Rifle, berangkat, lalu
+-- memegang wrench tanpa satu pun pesan.
+local WEAPON_ORDER = { "weapon_starter" }
 
 local CARD_WIDTH = (MAIN_WIDTH - 48 - 28) // 3
 local CARD_HEIGHT = 232
@@ -461,7 +472,7 @@ local function buildLoadout(stage: Frame)
 	heading.Position = UDim2.fromOffset(0, 52)
 	heading.Size = UDim2.new(1, 0, 0, 30)
 
-	local sub = MenuKit.sub(main, "Sub", "Pilih satu senjata untuk dibawa ke arena.")
+	local sub = MenuKit.sub(main, "Sub", "Senjatamu berkembang di dalam arena, bukan di sini.")
 	sub.Position = UDim2.fromOffset(0, 84)
 	sub.Size = UDim2.new(1, 0, 0, 20)
 
@@ -491,8 +502,9 @@ local function buildLoadout(stage: Frame)
 	local infoText = MenuKit.sub(
 		info,
 		"Text",
-		"Senjata yang dipakai ikut ke arena dan terkunci setelah berangkat. "
-			.. "Upgrade-nya di dalam match, tiap jeda wave, dibayar cash match."
+		"Semua orang masuk arena memegang Patch Wrench. Tiap jeda wave kamu "
+			.. "memilih satu peningkatan -- HP, kecepatan, atau damage -- dan yang "
+			.. "lebih dulu dipilih tiga kali menentukan senjatamu di wave 5."
 	)
 	infoText.Size = UDim2.fromScale(1, 1)
 	infoText.TextSize = 13

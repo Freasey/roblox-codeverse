@@ -19,15 +19,25 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
-local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local WeaponVisuals = require(Shared.Modules.WeaponVisuals)
 local Weapons = require(Shared.Modules.Weapons)
-
-local PlayerDataService = require(script.Parent.Parent.Common.PlayerDataService)
 
 local WeaponService = {}
 
 local started = false
+
+-- Bentuk senjata pemain, milik FormService. Disuntik dan bukan di-require
+-- dengan alasan yang sama seperti di CombatService -- dan karena keduanya
+-- WAJIB membaca jawaban yang sama: kalau model di tangan dan damage dihitung
+-- dari dua sumber yang berbeda, suatu hari pemain akan memegang palu sambil
+-- memukul sekencang wrench, dan tidak ada cara menebak mana yang benar.
+local weaponSource: (number) -> string = function(_userId: number)
+	return "weapon_starter"
+end
+
+function WeaponService.setWeaponSource(fn: (number) -> string)
+	weaponSource = fn
+end
 
 local CONTAINER_NAME = "Weapon"
 local HAND_NAME = "RightHand"
@@ -121,6 +131,14 @@ local function buildWeapon(player: Player, weaponId: string): boolean
 
 	local visual = WeaponVisuals.get(weaponId)
 	if visual == nil then
+		-- Bentuk baru keluarga Wrench (palu, rod, perisai) belum digambar;
+		-- itu pekerjaan terpisah, lihat docs/DESAIN_MODEL_SENJATA.md. Sampai
+		-- itu ada, yang dipegang bentuk dasarnya -- tangan kosong akan
+		-- terbaca sebagai senjata yang hilang, bukan sebagai model yang
+		-- belum dibuat.
+		visual = WeaponVisuals.get("weapon_starter")
+	end
+	if visual == nil then
 		-- Senjata tanpa bentuk tidak menggagalkan apa pun; pemain cuma
 		-- bertangan kosong. Warn-nya menyebut id-nya supaya ketahuan saat
 		-- senjata baru ditambahkan ke Weapons.luau tapi lupa ke WeaponVisuals.
@@ -150,14 +168,9 @@ local function buildWeapon(player: Player, weaponId: string): boolean
 	return true
 end
 
--- Senjata yang SEHARUSNYA dipegang pemain menurut data tersimpannya.
+-- Senjata yang SEHARUSNYA dipegang pemain sekarang.
 local function intendedWeapon(player: Player): string?
-	local data = PlayerDataService.get(player)
-	if data == nil then
-		return nil
-	end
-	local def = ProgressionRules.equippedWeapon(data, Weapons, Config.DEV_ALL_WEAPONS)
-	return def.id
+	return weaponSource(player.UserId)
 end
 
 local function refresh(player: Player, force: boolean)
