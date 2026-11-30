@@ -263,11 +263,6 @@ local function buildTitle(parent: Instance)
 	wrap.Size = UDim2.fromOffset(820, 190)
 	wrap.Parent = parent
 
-	local glow = MenuKit.glow(wrap, "Glow", MenuKit.PINK)
-	glow.AnchorPoint = Vector2.new(0.5, 0.5)
-	glow.Position = UDim2.fromScale(0.5, 0.42)
-	glow.Size = UDim2.fromOffset(620, 230)
-
 	local function titleLayer(name: string, color: Color3, offsetX: number, zIndex: number)
 		local label = Instance.new("TextLabel")
 		label.Name = name
