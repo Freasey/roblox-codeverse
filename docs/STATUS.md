@@ -998,14 +998,6 @@ kebiasaan itu akan menelan kegagalan yang sungguhan juga.
   belum dihitung ulang; `docs/TEST_CASES.md` bagian 3.2 adalah sumber yang
   benar untuk cakupan harness.
 
-- **Komentar fallback di `WeaponService.luau` sudah basi.** Dia masih
-  mengatakan bentuk palu, rod, dan perisai "belum digambar" dan menunjuk
-  `DESAIN_MODEL_SENJATA.md`, padahal ketiganya sudah ada sejak 1 Desember 2026
-  sehingga cabang itu tidak pernah diambil lagi untuk keluarga Wrench.
-  Kodenya benar -- fallback-nya tetap berguna untuk senjata yang suatu hari
-  ditambahkan ke `Weapons.luau` tanpa bentuk -- yang perlu diperbaiki cuma
-  kalimatnya.
-
 ## 8. Kebiasaan kerja yang berlaku di repo ini
 
 - Commit memakai identitas Daffa saja, tanpa trailer co-author.

@@ -131,11 +131,15 @@ local function buildWeapon(player: Player, weaponId: string): boolean
 
 	local visual = WeaponVisuals.get(weaponId)
 	if visual == nil then
-		-- Bentuk baru keluarga Wrench (palu, rod, perisai) belum digambar;
-		-- itu pekerjaan terpisah, lihat docs/DESAIN_MODEL_SENJATA.md. Sampai
-		-- itu ada, yang dipegang bentuk dasarnya -- tangan kosong akan
-		-- terbaca sebagai senjata yang hilang, bukan sebagai model yang
-		-- belum dibuat.
+		-- Senjata yang sudah ada di Weapons.luau tapi belum punya bentuk di
+		-- WeaponVisuals.luau dipegang sebagai bentuk dasar, bukan dibiarkan
+		-- kosong: tangan kosong terbaca sebagai senjata yang hilang, bukan
+		-- sebagai model yang belum dibuat.
+		--
+		-- Keempat bentuk arena -- Wrench, palu, rod, perisai -- sudah punya
+		-- bentuknya sendiri sejak 1 Desember 2026, jadi cabang ini tidak
+		-- diambil lagi untuk keluarga Wrench. Dia jaring untuk senjata yang
+		-- ditambahkan nanti.
 		visual = WeaponVisuals.get("weapon_starter")
 	end
 	if visual == nil then
