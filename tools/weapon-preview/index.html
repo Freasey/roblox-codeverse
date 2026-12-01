@@ -1,0 +1,1445 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Weapon Pose Harness</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #12151c; color: #e6e9ef;
+         font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
+  header { display: flex; gap: 6px; align-items: center; padding: 7px 10px;
+           border-bottom: 1px solid #262c38; flex-wrap: wrap; }
+  .sep { width: 1px; height: 20px; background: #2d3542; margin: 0 4px; }
+  button { background: #1c222e; color: #cfd6e2; border: 1px solid #2d3542;
+           border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button.on { background: #00d4ff; color: #06202a; border-color: #00d4ff; }
+  #note { opacity: .55; margin-left: auto; font-size: 12px; }
+  #wrap { position: relative; }
+  canvas { display: block; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  .lb { position: absolute; font-size: 11px; }
+  .lb b { font-weight: 600; }
+  .lb i { font-style: normal; color: #00d4ff; }
+  .lb span { opacity: .5; }
+</style>
+<header>
+  <button class="clip on" data-clip="idle">Idle</button>
+  <button class="clip" data-clip="light">Ringan</button>
+  <button class="clip" data-clip="heavy">Berat</button>
+  <button class="clip" data-clip="ranged">Lempar</button>
+  <button class="clip" data-clip="support">Support</button>
+  <span class="sep"></span>
+  <button id="bcam">Kamera: 3/4 belakang</button>
+  <button id="bsil">Siluet: off</button>
+  <button id="bbody" class="on">Badan: on</button>
+  <button id="bslow">Kecepatan: 1x</button>
+  <button id="barea" class="on">Area: on</button>
+  <button id="bstep">Step: off</button>
+  <span id="note"></span>
+</header>
+<div id="wrap"><canvas id="c"></canvas><div id="labels"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="weapons.js"></script>
+<script>
+// Pratinjau empat bentuk keluarga Wrench: Patch Wrench, Hotfix Hammer,
+// Debug Rod, Firewall Shield. Bentuknya dibaca dari WeaponVisuals.luau dan
+// nama/timing kemampuannya dari Abilities.luau, lewat weapons.js yang ditulis
+// dump_weapons.luau. Tidak ada angka senjata yang diketik ulang di sini.
+//
+// Sumbu Roblox dan three.js sama: +X kanan, +Y atas, -Z depan. Yang perlu
+// diterjemahkan hanya dua:
+//   Cylinder - sumbu Roblox di X, three.js di Y, jadi geometri diputar z=+90.
+//              tinggi = size.X, diameter = min(size.Y, size.Z).
+//   Ball     - Roblox merender bola berdiameter min(size).
+//
+// SOAL GERAKANNYA: pose di bawah ini TEBAKAN, bukan animasi yang sudah ada di
+// game. Yang diambil dari data cuma nama, `kind`, dan `windup`; panjang tiap
+// gerakan dipilih supaya enak dilihat, bukan disalin dari cooldown — cooldown
+// itu jeda sesudah gerakan, bukan durasi geraknya.
+// weapons.js adalah hasil dump, bukan berkas yang ikut di-commit. Tanpa pesan
+// ini halaman cuma blank dan errornya terbaca seperti harness-nya yang rusak.
+if (typeof WEAPON_DATA === "undefined") {
+  document.body.innerHTML =
+    "<div style='padding:24px;line-height:1.7'>" +
+    "<b>weapons.js belum ada.</b><br>Dump dulu datanya dari akar repo:<br><br>" +
+    "<code style='background:#1c222e;padding:6px 10px;border-radius:6px;display:inline-block'>" +
+    "lune run tools/weapon-preview/dump_weapons</code></div>";
+  throw new Error("weapons.js tidak ada");
+}
+
+const PALETTE_DARK = 0x12151c;
+const DEG = Math.PI / 180;
+const MAT_CACHE = new Map();
+
+function materialFor(piece, silhouette) {
+  if (silhouette) return new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const r = piece.color[0], g = piece.color[1], b = piece.color[2];
+  const key = [piece.material, r, g, b, piece.transparency].join("|");
+  if (MAT_CACHE.has(key)) return MAT_CACHE.get(key);
+  const col = new THREE.Color(r / 255, g / 255, b / 255);
+  let m;
+  if (piece.material === "Neon") m = new THREE.MeshBasicMaterial({ color: col });
+  else if (piece.material === "Metal")
+    m = new THREE.MeshStandardMaterial({ color: col, metalness: 0.85, roughness: 0.38 });
+  else m = new THREE.MeshStandardMaterial({ color: col, metalness: 0.05, roughness: 0.75 });
+  if (piece.transparency > 0) { m.transparent = true; m.opacity = 1 - piece.transparency; }
+  MAT_CACHE.set(key, m);
+  return m;
+}
+
+function geometryFor(piece) {
+  const sx = piece.size[0], sy = piece.size[1], sz = piece.size[2];
+  if (piece.shape === "Block") return new THREE.BoxGeometry(sx, sy, sz);
+  if (piece.shape === "Ball") return new THREE.SphereGeometry(Math.min(sx, sy, sz) / 2, 24, 16);
+  const geo = new THREE.CylinderGeometry(Math.min(sy, sz) / 2, Math.min(sy, sz) / 2, sx, 28);
+  geo.rotateZ(Math.PI / 2);
+  return geo;
+}
+
+function buildWeapon(weapon, silhouette) {
+  const g = new THREE.Group();
+  for (const piece of weapon.pieces) {
+    const mesh = new THREE.Mesh(geometryFor(piece), materialFor(piece, silhouette));
+    mesh.position.set(piece.offset[0], piece.offset[1], piece.offset[2]);
+    mesh.rotation.set(piece.rotation[0] * DEG, piece.rotation[1] * DEG, piece.rotation[2] * DEG);
+    g.add(mesh);
+  }
+  return g;
+}
+
+// ------------------------------------------------------------------- rangka
+// Boneka R15 kasar, titik asal = TELAPAK TANGAN KANAN (karena di sana senjata
+// diweld). Versi pertama cuma punya SATU sendi — bahu — dan badannya satu
+// balok mati. Itu sebabnya semua gerakannya terbaca seperti robot: manusia
+// tidak mengayun dari bahu, dia mengayun dari kaki ke pinggul ke dada baru ke
+// tangan, dan tiap sambungan datang sedikit lebih lambat dari sambungan
+// sebelumnya.
+//
+// Rantainya sekarang:
+//   root  - seluruh pemain (lompat, dorong, putar badan, getar benturan)
+//   legsG - dua kaki, dipendekkan dari pinggul waktu jongkok supaya kakinya
+//           tetap menapak lantai, bukan melayang
+//   hipG  - pinggul: naik-turun jongkok, putar dan miring pinggang
+//   chestG- dada: putaran pinggang kedua, membungkuk, miring ke samping
+//   headG - kepala: melawan arah dada, dan menoleh ke arah sasaran
+//   shoulderG -> elbowG -> wristG - lengan kanan dengan siku yang betul-betul
+//           menekuk. Siku yang lurus mendadak di titik kontak itu yang membuat
+//           ayunan terbaca seperti pecutan, bukan seperti palang pintu.
+const FLOOR_Y = -1.62;
+const HIP = new THREE.Vector3(-1.5, 0.4, 0);
+const LEG_LEN = 2;
+const LEGS = [{ s: [0.9, 2, 0.9], o: [0.4, -1, 0] }, { s: [0.9, 2, 0.9], o: [-0.4, -1, 0] }];
+const CHEST_PARTS = [{ s: [2, 2, 1], o: [0, 1.0, 0] }];
+const HEAD = { s: [1.2, 1.2, 1.2], o: [0, 2.6, 0] };
+// Kedua bahu relatif pinggul. Lengan kiri dulu cuma balok mati yang menempel
+// di dada; sekarang dia rantai sendiri, karena dua hal butuh itu: palu yang
+// dipegang DUA TANGAN, dan lengan yang mengayun berlawanan waktu badan
+// berputar — tanpa itu setiap ayunan terlihat seperti orang yang satu
+// lengannya dipaku ke rusuk.
+const SHOULDER_R = new THREE.Vector3(1.5, 2.2, 0);
+const SHOULDER_L = new THREE.Vector3(-1.5, 2.2, 0);
+const L1 = 1.2;  // lengan atas, bahu ke siku
+const L2 = 1.4;  // lengan bawah, siku ke telapak
+const UPPER = { s: [0.9, 1.2, 0.9], o: [0, -0.6, 0] };
+const FORE = { s: [0.85, 1.4, 0.85], o: [0, -0.7, 0] };
+const ELBOW_Y = -1.2;
+const HAND_Y = -1.4;
+
+function bodyMaterial(silhouette) {
+  return silhouette
+    ? new THREE.MeshBasicMaterial({ color: 0x000000 })
+    : new THREE.MeshStandardMaterial({ color: 0x3a4150, roughness: 0.9,
+        transparent: true, opacity: 0.4 });
+}
+
+// ---------------------------------------------------------------- gerakan
+// ARAH ROTASI, dan ini sempat terbalik sekali:
+//   bahu +X  MENGANGKAT senjata ke atas kepala (senjata diam menunjuk -Z,
+//            +90 derajat memetakannya ke +Y). Nilai negatif = turun ke depan.
+//   bahu +Y  melempar ujung senjata ke KIRI pemain, negatif ke kanan. Jadi
+//            ayunan tangan kanan = tarik ke negatif, sapu ke positif.
+//   siku +X  menekuk lengan ke depan.
+// `pitch` di setAim adalah sudut senjata SETELAH siku ikut dihitung, karena
+// bahu dan siku berputar di sumbu yang sama.
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeIn = (t) => t * t * t;
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// Lewat sedikit dari sasaran lalu mundur: tidak ada sendi manusia yang
+// berhenti tepat di angka tujuannya.
+const easeOutBack = (t) => {
+  const c = 1.7, p = t - 1;
+  return 1 + (c + 1) * p * p * p + c * p * p;
+};
+// Goyangan yang mereda. Dipakai sesudah benturan: badan tidak langsung diam.
+const wobble = (t, freq, decay) => Math.sin(t * Math.PI * 2 * freq) * Math.exp(-decay * t);
+function seg(u, a, b) { return u <= a ? 0 : u >= b ? 1 : (u - a) / (b - a); }
+
+// Kunci gerak: [waktu, nilai, easing]. Easing dipasang di kunci TUJUAN, jadi
+// satu lintasan bisa berisi tarikan yang lembut lalu hentakan yang mendadak.
+function track(u, keys) {
+  if (u <= keys[0][0]) return keys[0][1];
+  const last = keys[keys.length - 1];
+  if (u >= last[0]) return last[1];
+  for (let i = 1; i < keys.length; i++) {
+    if (u <= keys[i][0]) {
+      const a = keys[i - 1], b = keys[i];
+      const f = b[2] || easeInOut;
+      return a[1] + (b[1] - a[1]) * f((u - a[0]) / (b[0] - a[0]));
+    }
+  }
+  return last[1];
+}
+
+// Seberapa menyala area serangannya. Dibaca dari POSE, bukan dari jam
+// terpisah: begitu timing pose diubah, kilatan areanya ikut pindah sendiri
+// dan tidak akan pernah melenceng dari titik hantamnya.
+function areaBeat(u, w, ts, e) {
+  return track(u, [[0, 0], [w * 0.6, 0.4], [ts, 1, easeIn], [e + 0.22, 0.3],
+                   [1, 0, easeOut]]);
+}
+
+function pose() {
+  return { rootPos: [0, 0, 0], rootRotY: 0, squat: 0, hip: [0, 0, 0], chest: [0, 0, 0],
+           head: [0, 0], sh: [0, 0, 0], elbow: 0, wrist: [0, 0, 0],
+           lsh: [-7, 0, 9], lelbow: 16, grip: false,
+           fly: null, ring: 0, shake: 0, area: 0, areaAt: null,
+           beat: [0.3, 0.5, 0.6], weapon: null };
+}
+
+// Lengan kiri mengayun BERLAWANAN dengan yang kanan, pecahan dari sudutnya
+// dan sedikit tertinggal. Ini satu baris yang paling banyak membayar: badan
+// yang berputar sambil satu lengannya menggantung diam terbaca sebagai boneka
+// kayu, seberapa pun halus lengan kanannya.
+function counterArm(p, k) {
+  p.lsh[0] = -7 - p.sh[0] * 0.22 * k;
+  p.lsh[1] = -p.sh[1] * 0.4 * k - p.chest[1] * 0.5 * k;
+  p.lsh[2] = 9 - p.sh[2] * 0.3 * k;
+  p.lelbow = 16 + Math.abs(p.sh[1]) * 0.25 * k + p.elbow * 0.12 * k;
+}
+
+// `pitch` adalah sudut SENJATA, bukan sudut bahu, dan pembagiannya ke sendi
+// tidak tetap: percobaan pertama menaruh seluruh sudut itu di bahu, dan
+// akibatnya pemain yang cuma berdiri santai terlihat menggantungkan lengannya
+// ke belakang punggung. Manusia tidak begitu — waktu diam lengan atasnya
+// hampir tegak lurus ke bawah dan yang memiringkan senjata adalah pergelangan;
+// yang memakai bahu cuma gerakan besar. Jadi porsi bahu dihitung dari seberapa
+// jauh sudutnya dari postur diam.
+function setAim(p, R, pitch0, bend, yaw, roll) {
+  // Batas bawahnya diukur, bukan ditebak: lihat calibrateFloor(). Palu 6.6
+  // stud dengan kepala 2.5 stud praktis tidak bisa dimiringkan ke bawah sama
+  // sekali kalau dipegang setinggi pinggang — tanpa batas ini ujungnya
+  // tenggelam dua stud di dalam lantai sepanjang klip idle.
+  const pitch = Math.max(pitch0, R.minPitch);
+  const lead = Math.min(1, 0.22 + Math.abs(pitch - R.pitch) / 80);
+  const shX = (pitch - bend) * lead;
+  p.sh[0] = shX;
+  p.sh[1] = yaw;
+  p.sh[2] = roll || 0;
+  p.elbow = bend;
+  p.wrist[0] += Math.max(-72, Math.min(72, pitch - shX - bend));
+}
+
+function addWrist(p, x, y, z) {
+  p.wrist[0] += x; p.wrist[1] += y; p.wrist[2] += z;
+}
+
+// Napas kecil yang dipasang di SEMUA klip, termasuk di tengah serangan.
+// Bagian badan yang benar-benar berhenti bergerak satu frame pun langsung
+// terbaca sebagai patung.
+function breathe(p, u, amp) {
+  const b = Math.sin(u * Math.PI * 2 * 2);
+  p.chest[0] += b * 1.2 * amp;
+  p.head[0] -= b * 0.9 * amp;
+  p.elbow += b * 1.6 * amp;
+}
+
+// ----------------------------------------------------------------- idle
+// Tiga frekuensi yang semuanya bulat terhadap panjang klip (1x, 2x, 3x)
+// supaya sambungan ulangnya tidak kelihatan: 1x geseran berat badan, 2x
+// napas, 3x getaran kecil. Yang membuatnya hidup justru bahwa ketiganya
+// TIDAK sefase — versi lama memakai satu sinus untuk semua sendi sekaligus,
+// dan itu persis gerakan mesin.
+//
+// `heft` dihitung dari panjang senjatanya: palu 6.6 stud membuat pemainnya
+// lebih merosot, sikunya lebih menekuk, dan ujung senjatanya lebih turun
+// daripada toya atau perisai. Satu klip, empat postur berbeda.
+function poseIdle(u, R) {
+  const a = (u + R.phase) * Math.PI * 2;
+  const breath = Math.sin(a * 2);
+  const sway = Math.sin(a);
+  const sway2 = Math.sin(a + 1.15);   // pinggul dulu, dada menyusul
+  const micro = Math.sin(a * 3 + 0.7) * Math.sin(a * 2);
+  const h = R.heft;
+  const p = pose();
+  p.rootPos = [sway * 0.07, breath * 0.02, 0];
+  p.squat = 0.05 + h * 0.13 + breath * 0.025 + Math.max(0, -sway) * 0.06;
+  p.hip = [0, sway * 3.5, -sway * 2.4];
+  p.chest = [breath * 2 + h * 3.5, sway2 * 4.5, -sway2 * 2.2 - h * 1.5];
+  p.head = [-breath * 1.5 + micro * 0.9, -sway2 * 6.5 + micro * 1.4];
+  setAim(p, R,
+    R.pitch - h * 7 + breath * 3.5 + sway2 * 2,
+    R.bend + h * 9 + breath * 4 + Math.max(0, sway) * 3,
+    R.yaw + sway2 * 5,
+    sway * 3);
+  addWrist(p, breath * 3, 0, sway2 * 4);
+  return p;
+}
+
+// --------------------------------------------------------------- ayunan
+// ARAH AYUNAN: dari KIRI pemain ke KANAN. Versi sebelumnya kebalikannya, dan
+// memang terbaca aneh — ayunan yang berakhir menyilang di depan badan menutup
+// pandangan pemainnya sendiri dan tidak punya tempat untuk dilanjutkan.
+// Mulai dari kiri lalu membuka ke kanan itu arah yang badannya ikut membuka,
+// bukan menutup. Dalam sudut: bahu +Y melempar ujung senjata ke KIRI, jadi
+// tarikan = positif, sapuan = negatif.
+//
+// SATU FUNGSI UNTUK SEMUA SERANGAN RINGAN SUDAH DIBUANG. Keempat senjata ini
+// bentuknya tidak mirip satu sama lain, jadi tidak ada alasan ayunannya mirip:
+//   Patch Wrench   sentakan pendek dari siku  (kerucut 70 derajat, 1 sasaran)
+//   Hotfix Hammer  tebasan diagonal dua tangan (kerucut 72 derajat, 3 sasaran)
+//   Debug Rod      TUSUKAN lurus, bukan ayunan (kerucut 60 derajat, 1 sasaran)
+//   Firewall Shield benturan bahu di balik perisai (kerucut 78 derajat, 2)
+// Angka kerucut itu bukan hiasan: `arcCos` di Abilities.luau memang menyebut
+// Rod paling sempit dan Shield paling lebar, dan geraknya dibuat mengikuti
+// itu, bukan sebaliknya.
+
+// Ayunan menyapu umum. Sekarang cuma dipakai Ayun Lebar (wrench berat) dan
+// sebagai cadangan kalau ada kemampuan `arc` baru yang belum punya gerakan
+// sendiri.
+function poseArc(u, big, R) {
+  const k = big ? 1.5 : 1;
+  const ts = big ? 0.42 : 0.36;
+  const w = ts - (big ? 0.24 : 0.17);
+  const e = ts + (big ? 0.06 : 0.02);
+  const p = pose();
+  const st = seg(u, e, 1);
+  p.hip = [
+    track(u, [[0, 0], [w, 7 * k], [ts, -5 * k, easeIn], [e + 0.1, 2], [1, 0]]),
+    track(u, [[0, 3], [w * 0.5, 8 * k], [w, 17 * k], [ts, -15 * k, easeIn],
+              [e + 0.08, -21 * k], [1, 0, easeOut]]),
+    track(u, [[0, 0], [w, 5 * k], [ts, -6 * k, easeIn], [1, 0, easeOut]])
+  ];
+  p.chest = [
+    track(u, [[0, 2], [w, -6 * k], [ts, 11 * k, easeIn], [e + 0.1, 7 * k], [1, 2, easeOut]]),
+    track(u, [[0, 4], [w * 0.6, 14 * k], [w + 0.03, 31 * k], [ts + 0.01, -23 * k, easeIn],
+              [e + 0.1, -35 * k], [1, 0, easeOut]]) + wobble(st, 2.4, 5) * 4 * k,
+    track(u, [[0, 0], [w, -6 * k], [ts, 9 * k, easeIn], [1, 0, easeOut]])
+  ];
+  p.head = [
+    track(u, [[0, 0], [w, 4], [ts - 0.04, -7], [1, 0, easeOut]]),
+    track(u, [[0, 0], [w * 0.7, -9], [ts - 0.05, 16], [e + 0.2, 8], [1, 0, easeOut]])
+  ];
+  p.squat = track(u, [[0, 0.05], [w * 0.5, 0.1], [w, 0.17 * k], [ts, 0.03, easeIn],
+                      [e + 0.12, 0.1], [1, 0.05, easeOut]]) + wobble(st, 3, 7) * 0.05 * k;
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.14 * k], [ts, -0.3 * k, easeIn],
+                               [e + 0.12, -0.16 * k], [1, 0, easeOut]])];
+  const pitch = track(u, [[0, R.pitch], [w * 0.5, R.pitch + 14], [w, 26 * k],
+                          [ts, -18 * k, easeIn], [e + 0.1, -26 * k],
+                          [1, R.pitch, easeOut]]);
+  const bend = track(u, [[0, R.bend], [w, 58 + 10 * k], [ts, 6, easeIn],
+                         [e + 0.14, 30], [1, R.bend, easeOutBack]]);
+  const yaw = track(u, [[0, R.yaw], [w * 0.6, 18], [w + 0.02, 44 * k],
+                        [ts, -38 * k, easeIn], [e + 0.1, -56 * k], [1, R.yaw, easeOut]]);
+  setAim(p, R, pitch, bend, yaw,
+    track(u, [[0, 0], [w, 12], [ts, -14], [1, 0, easeOut]]));
+  addWrist(p, track(u, [[0, 0], [w + 0.04, -22], [ts + 0.04, 18], [1, 0, easeOut]]), 0,
+           track(u, [[0, 0], [w, -10], [ts + 0.05, 14], [1, 0, easeOut]]));
+  p.area = areaBeat(u, w, ts, e);
+  p.beat = [w, ts, e];
+  if (big) p.shake = Math.exp(-seg(u, ts, 1) * 26) * (u >= ts ? 1 : 0);
+  breathe(p, u, 0.6);
+  counterArm(p, 1);
+  return p;
+}
+
+// Patch Wrench, "Pukul". Kunci pas 3 stud dengan cooldown setengah detik:
+// yang masuk akal bukan ayunan badan, tapi sentakan dari siku — badan hampir
+// tidak ikut, dan itu justru yang membedakan dia dari tiga senjata lain.
+// Sepertiga gerakannya habis di pemulihan supaya pukulan beruntun terbaca
+// sebagai beberapa pukulan, bukan satu getaran panjang.
+function poseFlick(u, R) {
+  const p = pose();
+  const w = 0.17, ts = 0.27, e = 0.33;
+  const st = seg(u, e, 1);
+  p.hip = [0, track(u, [[0, 2], [w, 11], [ts, -13, easeIn], [e + 0.08, -16],
+                        [1, 0, easeOut]]), 0];
+  p.chest = [track(u, [[0, 2], [w, -4], [ts, 8, easeIn], [1, 2, easeOut]]),
+             track(u, [[0, 3], [w, 19], [ts, -22, easeIn], [e + 0.08, -28],
+                       [1, 0, easeOut]]) + wobble(st, 3.4, 7) * 3, 0];
+  p.head = [0, track(u, [[0, 0], [w, -7], [ts - 0.04, 11], [1, 0, easeOut]])];
+  p.squat = track(u, [[0, 0.05], [w, 0.11], [ts, 0.04, easeIn], [e + 0.1, 0.09],
+                      [1, 0.05, easeOut]]);
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.1], [ts, -0.2, easeIn], [1, 0, easeOut]])];
+  setAim(p, R,
+    track(u, [[0, R.pitch], [w, 18], [ts, -6, easeIn], [e + 0.08, -12],
+              [1, R.pitch, easeOut]]),
+    // Sikunya yang jadi pegas: terlipat 86 derajat lalu lurus dalam 0.1 klip.
+    track(u, [[0, R.bend], [w, 86], [ts, 10, easeIn], [e + 0.12, 34],
+              [1, R.bend, easeOutBack]]),
+    track(u, [[0, R.yaw], [w, 34], [ts, -40, easeIn], [e + 0.08, -52],
+              [1, R.yaw, easeOut]]), 0);
+  p.area = areaBeat(u, w, ts, e);
+  p.beat = [w, ts, e];
+  addWrist(p, track(u, [[0, 0], [w + 0.03, -30], [ts + 0.03, 26], [1, 0, easeOut]]), 0, 0);
+  breathe(p, u, 0.7);
+  counterArm(p, 0.8);
+  return p;
+}
+
+// Hotfix Hammer, "Hantam". Tebasan DIAGONAL dari atas-kiri ke bawah-kanan,
+// bukan sapuan mendatar: palu 6.6 stud yang disapu mendatar setinggi pinggang
+// akan menghajar kaki pemainnya sendiri, dan beratnya tidak terbaca kalau
+// arah jatuhnya tidak searah gravitasi.
+//
+// Dua tangan sepanjang klip (lihat hammerCarry). Yang membuat tebasan ini
+// terasa 1.2 detik bukan 0.5 detik: jongkok dalam di tarikan, kaki yang
+// MELURUS di titik kontak — tenaganya dari kaki, bukan dari bahu — dan badan
+// yang masih bergoyang 0.4 detik sesudah palunya berhenti.
+function poseChop(u, R) {
+  const p = pose();
+  const w = 0.34, ts = 0.47, e = 0.54;
+  const st = seg(u, e, 1);
+  p.hip = [track(u, [[0, 5], [w, -7], [ts, 17, easeIn], [e + 0.12, 7], [1, 3, easeOut]]),
+           track(u, [[0, 3], [w * 0.5, 12], [w, 23], [ts, -19, easeIn],
+                     [e + 0.1, -24], [1, 0, easeOut]]),
+           track(u, [[0, 0], [w, 8], [ts, -9, easeIn], [1, 0, easeOut]])];
+  p.chest = [track(u, [[0, 3], [w, -13], [ts, 27, easeIn], [e + 0.12, 15], [1, 3, easeOut]])
+                 + wobble(st, 2.1, 4.5) * 6,
+             track(u, [[0, 4], [w * 0.6, 20], [w + 0.03, 34], [ts + 0.01, -26, easeIn],
+                       [e + 0.1, -33], [1, 0, easeOut]]),
+             track(u, [[0, 0], [w, -9], [ts, 12, easeIn], [1, 0, easeOut]])];
+  p.head = [track(u, [[0, 0], [w, -6], [ts - 0.05, 14], [e + 0.2, 6], [1, 0, easeOut]]),
+            track(u, [[0, 0], [w * 0.7, -12], [ts - 0.06, 15], [1, 0, easeOut]])];
+  p.squat = track(u, [[0, 0.06], [w * 0.5, 0.2], [w, 0.34], [ts, 0.02, easeIn],
+                      [e + 0.14, 0.3], [1, 0.06, easeOut]]) + wobble(st, 2.6, 6) * 0.07;
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.22], [ts, -0.42, easeIn], [e + 0.14, -0.2],
+                               [1, 0, easeOut]])];
+  setAim(p, R,
+    // Diangkat sampai 104 derajat di atas bahu kiri, lalu jatuh ke -46.
+    track(u, [[0, R.pitch], [w * 0.5, 62], [w, 104], [ts, -46, easeIn],
+              [e + 0.1, -40], [1, R.pitch, easeOut]]),
+    track(u, [[0, R.bend], [w, 64], [ts, 10, easeIn], [e + 0.16, 40],
+              [1, R.bend, easeOutBack]]),
+    track(u, [[0, R.yaw], [w * 0.6, 26], [w, 42], [ts, -26, easeIn], [e + 0.1, -34],
+              [1, R.yaw, easeOut]]),
+    track(u, [[0, 0], [w, 16], [ts, -18], [1, 0, easeOut]]));
+  addWrist(p, track(u, [[0, 0], [w + 0.04, -20], [ts + 0.04, 22], [1, 0, easeOut]]), 0, 0);
+  p.area = areaBeat(u, w, ts, e);
+  p.beat = [w, ts, e];
+  p.shake = u >= ts ? Math.exp(-seg(u, ts, 1) * 22) : 0;
+  breathe(p, u, 0.5);
+  return p;
+}
+
+// Debug Rod, "Tusuk". Namanya tusuk, kerucutnya paling sempit di keluarga
+// ini (60 derajat), sasarannya satu, cooldown-nya 0.3 detik. Semua itu
+// menunjuk ke gerakan yang sama: TIDAK ADA AYUNAN. Toya ditarik ke pinggang,
+// badan memutar sekali, dan ujungnya pergi lurus ke depan lalu ditarik balik
+// ke sikap jaga.
+//
+// Ini satu-satunya serangan di harness yang ujung senjatanya hampir tidak
+// berpindah ke samping. Kalau empat senjata harus terbaca berbeda dari jauh,
+// perbedaan terbesar bukan di bentuk ayunannya — tapi di ada atau tidaknya
+// ayunan sama sekali.
+function poseThrust(u, R) {
+  const p = pose();
+  const w = 0.2, ts = 0.32, e = 0.4;
+  const st = seg(u, e, 1);
+  p.hip = [0, track(u, [[0, 6], [w, 17], [ts, -12, easeIn], [e + 0.1, -9],
+                        [1, 6, easeOut]]), 0];
+  p.chest = [track(u, [[0, 2], [w, -5], [ts, 9, easeIn], [1, 2, easeOut]]),
+             track(u, [[0, 8], [w, 22], [ts, -14, easeIn], [e + 0.1, -10],
+                       [1, 8, easeOut]]) + wobble(st, 3, 6) * 3, 0];
+  p.head = [0, track(u, [[0, -4], [w, -10], [ts, 4], [1, -4, easeOut]])];
+  p.squat = track(u, [[0, 0.1], [w, 0.24], [ts, 0.05, easeIn], [e + 0.1, 0.14],
+                      [1, 0.1, easeOut]]);
+  // Tenaganya dari langkah, bukan dari lengan: badannya maju 0.6 stud.
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.26], [ts, -0.6, easeIn], [e + 0.12, -0.42],
+                               [1, 0, easeOut]])];
+  setAim(p, R,
+    track(u, [[0, R.pitch], [w, 6], [ts, 1], [e + 0.1, -2], [1, R.pitch, easeOut]]),
+    // Siku terlipat 92 derajat di pinggang lalu lurus penuh. Inilah tusukannya.
+    track(u, [[0, 40], [w, 92], [ts, 3, easeIn], [e + 0.14, 24], [1, 40, easeOutBack]]),
+    track(u, [[0, R.yaw], [w, 16], [ts, -5, easeIn], [1, R.yaw, easeOut]]),
+    track(u, [[0, 0], [w, 10], [ts, -4], [1, 0, easeOut]]));
+  p.area = areaBeat(u, w, ts, e);
+  p.beat = [w, ts, e];
+  addWrist(p, track(u, [[0, 0], [w + 0.03, -14], [ts + 0.02, 6], [1, 0, easeOut]]), 0, 0);
+  breathe(p, u, 0.8);
+  counterArm(p, 0.7);
+  return p;
+}
+
+// Firewall Shield, "Bentur". Perisai tidak dipukulkan dengan lengan — dia
+// didorong dengan bahu di belakangnya dan kaki yang melangkah. Lengannya
+// justru hampir tidak bergerak; yang bergerak seluruh badan.
+//
+// Mukanya diputar ke DEPAN waktu membentur lalu balik menghadap kanan. Cara
+// membawanya (menghadap kanan, menempel lengan) memang sudah dikunci, tapi
+// membentur dengan sisi pelek itu bukan membentur, itu menggores.
+function poseBash(u, R) {
+  const p = pose();
+  const w = 0.22, ts = 0.34, e = 0.42;
+  const st = seg(u, e, 1);
+  p.hip = [track(u, [[0, 4], [w, 14], [ts, -5, easeIn], [e + 0.1, 7], [1, 2, easeOut]]),
+           track(u, [[0, 2], [w, 15], [ts, -14, easeIn], [1, 0, easeOut]]), 0];
+  p.chest = [track(u, [[0, 2], [w, 12], [ts, 17, easeIn], [e + 0.1, -5], [1, 2, easeOut]])
+                 + wobble(st, 2.8, 6) * 4,
+             track(u, [[0, 4], [w, 21], [ts, -12, easeIn], [e + 0.1, -4], [1, 4, easeOut]]),
+             0];
+  p.head = [track(u, [[0, 0], [w, -6], [ts, 8], [1, 0, easeOut]]),
+            track(u, [[0, 0], [w, -10], [ts, 5], [1, 0, easeOut]])];
+  p.squat = track(u, [[0, 0.06], [w, 0.26], [ts, 0.07, easeIn], [e + 0.12, 0.2],
+                      [1, 0.06, easeOut]]) + wobble(st, 3, 7) * 0.04;
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.3], [ts, -0.72, easeIn], [e + 0.08, -0.5],
+                               [1, 0, easeOut]])];
+  setAim(p, R,
+    track(u, [[0, R.pitch], [w, -2], [ts, 4], [1, R.pitch, easeOut]]),
+    track(u, [[0, R.bend], [w, 74], [ts, 22, easeIn], [e + 0.12, 44],
+              [1, R.bend, easeOutBack]]),
+    track(u, [[0, R.yaw], [w, 18], [ts, -10, easeIn], [1, R.yaw, easeOut]]), 0);
+  // Pergelangan memutar muka perisai ke depan (+90 memetakan sumbu muka +X
+  // ke -Z) lalu mengembalikannya.
+  addWrist(p, 0, track(u, [[0, 0], [w, 62], [ts, 88], [e + 0.18, 20], [1, 0, easeOut]]), 0);
+  p.area = areaBeat(u, w, ts, e);
+  p.beat = [w, ts, e];
+  p.shake = u >= ts ? Math.exp(-st * 26) : 0;
+  breathe(p, u, 0.7);
+  counterArm(p, 0.6);
+  return p;
+}
+
+// ------------------------------------------------------------------ leap
+// Lompat hantam. Yang membuat lompatan terbaca berat bukan tinggi
+// lompatannya, tapi dua hal di ujungnya: jongkok dalam sebelum menolak, dan
+// kaki yang MENYERAP waktu mendarat lalu badan yang masih bergoyang sesudah
+// palunya berhenti.
+function poseLeap(u, R) {
+  const p = pose();
+  const land = 0.6;
+  const st = seg(u, land + 0.05, 1);
+  p.squat = track(u, [[0, 0.05], [0.14, 0.62], [0.22, 0, easeIn], [0.3, 0.22],
+                      [0.52, 0.3], [land, 0.05, easeIn], [land + 0.07, 0.58],
+                      [1, 0.05, easeOut]]) + wobble(st, 2.6, 6) * 0.07;
+  p.rootPos = [
+    0,
+    track(u, [[0, 0], [0.2, 0], [0.36, 2.2, easeOut], [0.52, 1.5],
+              [land, 0, easeIn], [1, 0]]),
+    track(u, [[0, 0.25], [0.2, 0.3], [land, -5.2, easeOut], [1, -5.2]])
+  ];
+  p.hip = [track(u, [[0, 6], [0.14, 14], [0.3, -8], [land, 16, easeIn],
+                     [land + 0.1, 6], [1, 2, easeOut]]), 0,
+           track(u, [[0, 0], [0.3, 5], [land, -4], [1, 0]])];
+  p.chest = [track(u, [[0, 2], [0.14, 16], [0.26, -14], [0.5, 8],
+                       [land, 26, easeIn], [land + 0.12, 14], [1, 2, easeOut]])
+                 + wobble(st, 2.2, 5) * 5,
+             track(u, [[0, 0], [0.18, 12], [0.5, 6], [land, -6], [1, 0]]), 0];
+  p.head = [track(u, [[0, 0], [0.14, -10], [0.3, 8], [land, -12], [1, 0, easeOut]]),
+            track(u, [[0, 0], [0.2, 6], [1, 0]])];
+  const pitch = track(u, [[0, R.pitch], [0.14, -14], [0.26, 96, easeOut],
+                          [0.46, 134], [land, -46, easeIn], [land + 0.08, -38],
+                          [1, R.pitch, easeOut]]);
+  const bend = track(u, [[0, R.bend], [0.14, 46], [0.3, 88], [0.5, 74],
+                         [land, 8, easeIn], [land + 0.12, 38], [1, R.bend, easeOutBack]]);
+  setAim(p, R, pitch, bend,
+    track(u, [[0, R.yaw], [0.14, 14], [0.4, 6], [land, 0], [1, R.yaw]]), 0);
+  addWrist(p, track(u, [[0, 0], [0.3, -26], [land + 0.04, 22], [1, 0, easeOut]]), 0, 0);
+  p.shake = u >= land ? Math.exp(-seg(u, land, 1) * 18) : 0;
+  // Lingkaran hantamannya dipaku di TITIK MENDARAT dan tidak ikut bergerak
+  // bersama pemain: yang kena bukan siapa yang dekat pemain selama melayang,
+  // tapi siapa yang berdiri di tempat palunya jatuh.
+  p.areaAt = [0, -5.2];
+  p.beat = [0.26, land, land + 0.1];
+  p.area = track(u, [[0, 0], [0.24, 0.3], [land, 1, easeIn], [land + 0.3, 0.35],
+                     [1, 0, easeOut]]);
+  breathe(p, u, 0.5);
+  return p;
+}
+
+// ------------------------------------------------------------------ spin
+// Putaran badan, dan arahnya DIBALIK bersama semua ayunan lain: sekarang
+// berputar ke kanan (rootRotY negatif). Dua hal lain yang hilang di versi
+// paling awal: badan harus MIRING KE LUAR melawan tarikan senjata yang
+// berputar, dan putarannya tidak boleh berkecepatan tetap — ada dorongan di
+// awal, tahanan di akhir, plus satu langkah kaki untuk menghentikannya.
+function poseSpin(u, R) {
+  const p = pose();
+  const turns = -720;
+  const w = 0.2;
+  const out = 0.84;
+  const st = seg(u, out, 1);
+  p.rootRotY = track(u, [[0, 0], [w, 55], [0.5, turns * 0.45, easeIn],
+                         [out, turns - 28, easeOut], [1, turns, easeOut]]);
+  const cf = Math.sin(seg(u, w, out) * Math.PI);
+  // Senjata panjang diputar lebih mendatar dan dengan badan lebih tegak.
+  // Bukan selera: palu 6.6 stud yang diputar dengan badan miring 13 derajat
+  // menyapu ujungnya setengah stud DI BAWAH lantai.
+  const up = R.heft * 26;
+  const rollK = 1 - R.heft * 0.65;
+  p.squat = track(u, [[0, 0.05], [w, 0.26], [0.5, 0.12], [out, 0.3, easeIn],
+                      [1, 0.05, easeOut]]) + wobble(st, 3, 7) * 0.05;
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.3], [out, -0.5], [1, 0, easeOut]])];
+  p.hip = [0, track(u, [[0, 0], [w, 14], [0.5, -10], [out, 16], [1, 0, easeOut]]),
+           cf * 9 * rollK];
+  p.chest = [track(u, [[0, 2], [w, 10], [out, 16], [1, 2, easeOut]]),
+             track(u, [[0, 0], [w, 24], [0.5, -16], [out, 22], [1, 0, easeOut]])
+               + wobble(st, 2.4, 5) * 6,
+             cf * 13 * rollK];
+  p.head = [0, track(u, [[0, 0], [w, -22], [0.5, -26], [out, 14], [1, 0, easeOut]])];
+  setAim(p, R,
+    track(u, [[0, R.pitch], [w, 10 + up], [0.5, 8 + up + cf * 14], [out, 16 + up],
+              [1, R.pitch, easeOut]]),
+    track(u, [[0, R.bend], [w, 34], [0.4, 10 + (1 - cf) * 18], [out, 44],
+              [1, R.bend, easeOutBack]]),
+    track(u, [[0, R.yaw], [w, 62], [0.45, 88 - R.heft * 18], [out, 52],
+              [1, R.yaw, easeOut]]),
+    -cf * 10 * rollK);
+  addWrist(p, 0, 0, track(u, [[0, 0], [w + 0.05, 16], [0.5, 8], [1, 0, easeOut]]));
+  p.area = track(u, [[0, 0], [w, 0.45], [0.42, 1], [out, 0.7], [1, 0, easeOut]]);
+  p.beat = [w, 0.5, out];
+  breathe(p, u, 0.5);
+  counterArm(p, 0.9);
+  return p;
+}
+
+// ------------------------------------------------------------------ push
+// Dorongan perisai. Tenaganya dari kaki, bukan dari tangan: pemain jongkok,
+// menarik perisai dekat ke badan, lalu seluruh badannya yang maju. Benturannya
+// berhenti MENDADAK dan badannya terpental balik sedikit. Mukanya diputar ke
+// depan seperti pada Bentur — mendorong dengan sisi pelek tidak mendorong apa
+// pun.
+function posePush(u, R) {
+  const p = pose();
+  const w = 0.28, hit = 0.42;
+  const st = seg(u, hit, 1);
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.42], [hit, -1.35, easeIn],
+                               [hit + 0.08, -1.1], [1, 0, easeOut]])];
+  p.squat = track(u, [[0, 0.05], [w, 0.34], [hit, 0.08, easeIn], [hit + 0.1, 0.28],
+                      [1, 0.05, easeOut]]) + wobble(st, 3.2, 8) * 0.05;
+  p.hip = [track(u, [[0, 4], [w, 18], [hit, -6, easeIn], [hit + 0.1, 8], [1, 2, easeOut]]),
+           track(u, [[0, 0], [w, 16], [hit, -8, easeIn], [1, 0, easeOut]]), 0];
+  p.chest = [track(u, [[0, 2], [w, 14], [hit, 20, easeIn], [hit + 0.1, -6],
+                       [1, 2, easeOut]]) + wobble(st, 2.6, 6) * 5,
+             track(u, [[0, -2], [w, 24], [hit, -12, easeIn], [hit + 0.12, 4],
+                       [1, 0, easeOut]]), 0];
+  p.head = [track(u, [[0, 0], [w, -8], [hit, 10], [1, 0, easeOut]]),
+            track(u, [[0, 0], [w, -14], [hit, 6], [1, 0, easeOut]])];
+  setAim(p, R,
+    track(u, [[0, R.pitch], [w, -4], [hit, 2], [1, R.pitch, easeOut]]),
+    track(u, [[0, R.bend], [w, 78], [hit, 14, easeIn], [hit + 0.12, 40],
+              [1, R.bend, easeOutBack]]),
+    track(u, [[0, R.yaw], [w, 26], [hit, -6], [1, R.yaw, easeOut]]), 0);
+  addWrist(p, track(u, [[0, 0], [w + 0.04, -14], [hit + 0.04, 10], [1, 0, easeOut]]),
+           track(u, [[0, 0], [w, 70], [hit, 90], [hit + 0.22, 24], [1, 0, easeOut]]), 0);
+  p.shake = u >= hit ? Math.exp(-st * 24) : 0;
+  p.area = areaBeat(u, w, hit, hit + 0.08);
+  p.beat = [w, hit, hit + 0.08];
+  breathe(p, u, 0.6);
+  counterArm(p, 0.6);
+  return p;
+}
+
+// --------------------------------------------------------- throw / bounce
+// Lemparan. Tangan BUKAN yang melempar: pinggul berputar dulu, dada menyusul,
+// tangan jadi ujung pecut yang lepas paling akhir. Sesudah lepas tangannya
+// tetap meneruskan ayunan ke seberang badan.
+//
+// Kembalinya ke tangan BUKAN klaim soal game — cuma supaya klipnya bisa
+// diulang tanpa pemain berdiri bertangan kosong. Tapi tangkapannya diberi
+// serapan kecil, karena menangkap benda berat tidak tanpa guncangan.
+function poseThrow(u, R) {
+  const p = pose();
+  const w = 0.3, rel = 0.4, catch_ = 0.9;
+  const st = seg(u, rel, catch_);
+  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.3], [rel, -0.4, easeIn],
+                               [0.6, -0.2], [1, 0, easeOut]])];
+  p.squat = track(u, [[0, 0.05], [w, 0.22], [rel, 0.06, easeIn], [0.6, 0.14],
+                      [catch_, 0.08], [catch_ + 0.06, 0.22], [1, 0.05, easeOut]]);
+  p.hip = [track(u, [[0, 2], [w, 8], [rel, -4, easeIn], [1, 2, easeOut]]),
+           track(u, [[0, 4], [w * 0.6, 12], [w, 22], [rel, -18, easeIn],
+                     [0.56, -24], [1, 0, easeOut]]), 0];
+  p.chest = [track(u, [[0, 2], [w, -8], [rel, 12, easeIn], [0.6, 6], [1, 2, easeOut]]),
+             track(u, [[0, 4], [w * 0.7, 18], [w + 0.03, 36], [rel + 0.01, -26, easeIn],
+                       [0.58, -40], [1, 0, easeOut]]) + wobble(st, 2.2, 5) * 5, 0];
+  p.head = [track(u, [[0, 0], [w, 6], [rel - 0.04, -8], [1, 0, easeOut]]),
+            track(u, [[0, 0], [w * 0.7, -10], [rel - 0.05, 18], [0.7, 6], [1, 0, easeOut]])];
+  setAim(p, R,
+    track(u, [[0, R.pitch], [w * 0.5, 40], [w, 92], [rel, 16, easeIn], [0.56, -32],
+              [0.78, R.pitch - 6], [catch_ + 0.06, R.pitch + 4], [1, R.pitch, easeOut]]),
+    track(u, [[0, R.bend], [w, 96], [rel, 18, easeIn], [0.58, 34],
+              [catch_, R.bend], [catch_ + 0.06, 48], [1, R.bend, easeOutBack]]),
+    track(u, [[0, R.yaw], [w * 0.6, 24], [w, 54], [rel, -22, easeIn], [0.58, -54],
+              [1, R.yaw, easeOut]]), 0);
+  addWrist(p, track(u, [[0, 0], [w + 0.04, -28], [rel + 0.05, 24], [0.7, 6],
+                        [1, 0, easeOut]]), 0, 0);
+  if (u >= 0.38 && u < catch_) p.fly = seg(u, 0.38, catch_);
+  breathe(p, u, 0.6);
+  counterArm(p, 0.9);
+  return p;
+}
+
+// Lintasan terbang. t: 0 saat lepas, 1 saat kembali.
+//
+// 7 stud itu JARAK PRATINJAU, bukan jarak game: Abilities.luau menyebut 30-70
+// stud untuk lemparan betulan. Yang diuji di sini bentuk senjatanya waktu
+// berputar di udara, dan senjata yang terbang sampai ke luar bingkai tidak
+// bisa dinilai sama sekali.
+function flightPos(kind, t) {
+  const z = -Math.sin(t * Math.PI) * 7;
+  // "bounce" menyerong dulu sebelum balik: itu yang membedakan Lempar Perisai
+  // dari lemparan lurus Wrench dan Rod.
+  const x = kind === "bounce" ? Math.sin(t * Math.PI * 2) * 3 : 0;
+  // Mulai dan berakhir di ketinggian tangan (y = 0), bukan di ketinggian
+  // tetap: kalau tidak, senjatanya terlihat meloncat sesaat waktu lepas.
+  const y = Math.sin(t * Math.PI) * 1.3;
+  return new THREE.Vector3(x, y, z);
+}
+
+// Sikap senjata selama terbang. Perisai dan toya BERALIH dari sikap tangan ke
+// sikap mendatar, dan peralihannya dianimasikan di seperempat awal terbang,
+// bukan dipotong: perisai yang tiba-tiba rebah di frame pertama terbaca
+// seperti kesalahan render, bukan seperti lemparan.
+//
+//   perisai  muka menghadap +X waktu dipegang -> menghadap ATAS waktu
+//            terbang, berputar seperti cakram
+//   toya     batang mendatar, berputar seperti baling-baling
+//   wrench   dibiarkan jungkir balik di sumbu X; tiga lemparan yang berputar
+//            dengan cara yang sama membuang satu kesempatan membedakannya
+const FLAT_SHIELD = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2));
+const FLAT_ROD = new THREE.Quaternion();
+function flightQuat(weaponId, kind, t, heldQ) {
+  const tumble = weaponId === "weapon_starter";
+  const flat = weaponId === "weapon_shield" ? FLAT_SHIELD : FLAT_ROD;
+  const spinAxis = tumble ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const spin = t * Math.PI * (kind === "bounce" ? 11 : 8);
+  if (tumble) {
+    const q = heldQ.clone();
+    q.premultiply(new THREE.Quaternion().setFromAxisAngle(spinAxis, spin));
+    return q;
+  }
+  // Rebah di awal, tegak lagi sebelum ditangkap.
+  const k = Math.min(easeOut(seg(t, 0, 0.24)), 1 - easeIn(seg(t, 0.82, 1)));
+  const base = heldQ.clone().slerp(flat, k);
+  return base.premultiply(new THREE.Quaternion().setFromAxisAngle(spinAxis, spin * k));
+}
+
+// --------------------------------------------------------------- support
+// Ini satu-satunya klip yang TIDAK diubah waktu gerakan lain dirombak:
+// angkat tinggi dan tahan, dengan cincin yang melebar di lantai sebagai
+// penanda "seluruh tim". Yang ditambahkan cuma napas, supaya badannya tidak
+// benar-benar membatu selama setengah detik tahanan itu.
+function poseSupport(u, R) {
+  const p = pose();
+  let ax = R.pitch;
+  if (u < 0.25) ax = lerp(R.pitch, 145, easeInOut(seg(u, 0, 0.25)));
+  else if (u < 0.75) ax = 145 + Math.sin(u * 40) * 1.5;
+  else ax = lerp(145, R.pitch, easeInOut(seg(u, 0.75, 1)));
+  const up = u > 0.25 && u < 0.75;
+  p.rootPos = [0, up ? 0.08 : 0, 0];
+  p.squat = up ? 0.02 : 0.05;
+  p.chest = [up ? -6 : 2, 0, 0];
+  p.head = [up ? -10 : 0, 0];
+  setAim(p, R, ax, R.bend * 0.5, 0, 0);
+  p.ring = seg(u, 0.25, 0.8);
+  p.beat = [0.25, 0.5, 0.78];
+  breathe(p, u, 0.7);
+  counterArm(p, 0.5);
+  return p;
+}
+
+// Panjang klip per KEMAMPUAN, bukan per slot. Empat senjata yang menyerang
+// dengan irama yang sama persis tetap terbaca seperti satu animasi yang
+// dipakai ulang, walaupun pose-nya sudah berbeda. Tidak satu pun angka di
+// bawah diambil dari cooldown: cooldown itu jeda SESUDAH gerakan selesai,
+// bukan lama geraknya.
+const CLIP_SECONDS = {
+  wrench_light: 0.8, hammer_light: 1.5, rod_light: 0.62, shield_light: 0.95,
+  wrench_heavy: 1.7, hammer_leap: 2.1, rod_spin: 1.9, shield_push: 1.5,
+  hammer_spin: 2.0, wrench_throw: 1.9, rod_throw: 1.8, shield_throw: 1.9
+};
+function clipSeconds(clipName, ability, R) {
+  // Yang berat bernapas lebih lambat.
+  if (clipName === "idle" || !ability) return 3.1 + R.heft * 1.5;
+  if (ability.kind === "support") return 2.6;
+  return CLIP_SECONDS[ability.id] || 1.6;
+}
+
+// Serangan ringan punya gerakan sendiri-sendiri, dicocokkan lewat id
+// kemampuan — bukan lewat nama senjata, supaya kemampuan `arc` baru yang
+// belum punya gerakan khusus tetap jatuh ke poseArc dan bukan error.
+const OWN_POSE = {
+  wrench_light: poseFlick,
+  hammer_light: poseChop,
+  rod_light: poseThrust,
+  shield_light: poseBash
+};
+
+// Palu SELALU dua tangan. Dan itu bukan sekadar menempelkan telapak kiri ke
+// gagang: lengan kiri baru sampai ke gagang kalau senjatanya dibawa lebih ke
+// tengah badan, jadi bahu kanannya ditarik masuk dan dadanya diputar sedikit
+// ke arah senjata di SEMUA klip palu, termasuk idle.
+// Senjata dua tangan dibalik arah pengarangannya: yang ditulis di sini
+// POSISI DAN SUDUT PALUNYA, lalu kedua lengan menyusul lewat IK. Untuk
+// senjata satu tangan urutannya kebalikan — lengan dulu, senjata ikut telapak.
+//
+// Bukan selera, ini geometri. Bahu boneka ini berjarak 3 stud dan lengannya
+// 2.6 stud, jadi telapak kiri TIDAK PERNAH bisa mencapai senjata yang
+// menggantung di telapak kanan: percobaan pertama meleset 1 sampai 1.8 stud
+// dari gagang. Satu-satunya tempat yang bisa dijangkau dua tangan sekaligus
+// adalah depan-tengah badan setinggi dada, dan itu cuma bisa dijamin kalau
+// paluanya yang ditempatkan lebih dulu.
+//
+// Ketukan klipnya (`p.beat`) diambil dari pose badannya, bukan diketik ulang:
+// tarikan, kontak, dan akhir kontak harus jatuh di frame yang sama persis
+// dengan ayunan badannya, dan dua daftar angka yang harus dijaga tetap sama
+// akan melenceng di perubahan pertama.
+function hammerCarry(clipName, ability, p, u) {
+  const b = p.beat, w = b[0], ts = b[1], e = b[2];
+  const kind = ability ? ability.kind : "idle";
+  // Sikap bawa: kedua tangan di depan-tengah dada, kepala palu menjulur ke
+  // depan-kiri. Semua klip berangkat dan pulang ke sini.
+  const CARRY_P = [-1.0, 1.18, -0.72];
+  const CARRY_R = [-10, 24, 0];
+  const key = (i, keys) => track(u, keys);
+  if (clipName === "idle" || !ability) {
+    const a = u * Math.PI * 2;
+    return {
+      pos: [CARRY_P[0] + Math.sin(a) * 0.05, CARRY_P[1] + Math.sin(a * 2) * 0.05,
+            CARRY_P[2] + Math.sin(a + 1.1) * 0.06],
+      rot: [CARRY_R[0] + Math.sin(a * 2) * 2.5, CARRY_R[1] + Math.sin(a + 1.1) * 3,
+            Math.sin(a) * 2]
+    };
+  }
+  if (kind === "arc") {
+    // Tebasan diagonal: kepala palu naik ke ATAS-KIRI lalu jatuh ke
+    // BAWAH-KANAN. Tangan ikut naik ke bahu kanan di tarikan, dan turun ke
+    // depan perut di akhir.
+    return {
+      pos: [track(u, [[0, CARRY_P[0]], [w, -0.5], [ts, -1.45, easeIn], [e + 0.14, -1.3],
+                      [1, CARRY_P[0], easeOut]]),
+            track(u, [[0, CARRY_P[1]], [w, 1.95], [ts, 1.25, easeIn], [e + 0.14, 1.25],
+                      [1, CARRY_P[1], easeOut]]),
+            track(u, [[0, CARRY_P[2]], [w, 0.3], [ts, -0.85, easeIn], [e + 0.14, -0.8],
+                      [1, CARRY_P[2], easeOut]])],
+      // Sudut akhirnya cuma -9 derajat, dan itu bukan tebasan yang
+      // dikendurkan: palu 6.6 stud lebih panjang dari pemiliknya yang 4.6
+      // stud, jadi tebasan yang berakhir curam menanam kepalanya satu setengah
+      // stud DI DALAM lantai. Yang bisa dilakukan palu sepanjang ini adalah
+      // berhenti mendatar dengan kepala menyentuh tanah; ayunannya tetap
+      // menempuh 80 derajat dari atas ke bawah.
+      rot: [track(u, [[0, CARRY_R[0]], [w * 0.5, 40], [w, 72], [ts, -9, easeIn],
+                      [e + 0.12, -12], [1, CARRY_R[0], easeOut]]),
+            track(u, [[0, CARRY_R[1]], [w, 46], [ts, -38, easeIn], [e + 0.12, -46],
+                      [1, CARRY_R[1], easeOut]]),
+            track(u, [[0, 0], [w, 14], [ts, -16], [1, 0, easeOut]])]
+    };
+  }
+  if (kind === "leap") {
+    return {
+      pos: [track(u, [[0, CARRY_P[0]], [0.14, -0.95], [0.3, -1.2], [ts, -1.45, easeIn],
+                      [ts + 0.14, -1.35], [1, CARRY_P[0], easeOut]]),
+            track(u, [[0, CARRY_P[1]], [0.14, 1.05], [0.3, 2.3], [ts, 1.2, easeIn],
+                      [ts + 0.14, 1.15], [1, CARRY_P[1], easeOut]]),
+            track(u, [[0, CARRY_P[2]], [0.14, 0.35], [0.3, 0.2], [ts, -0.95, easeIn],
+                      [ts + 0.14, -1.1], [1, CARRY_P[2], easeOut]])],
+      rot: [track(u, [[0, CARRY_R[0]], [0.14, -6], [0.3, 108, easeOut], [0.5, 124],
+                      [ts, -7, easeIn], [ts + 0.12, -10], [1, CARRY_R[0], easeOut]]),
+            track(u, [[0, CARRY_R[1]], [0.14, 30], [0.3, 12], [ts, -6], [1, CARRY_R[1]]]),
+            0 * u]
+    };
+  }
+  if (kind === "spin") {
+    // Dijulurkan mendatar ke sisi kanan dan ditahan di sana: yang berputar
+    // badannya, dan palu yang ikut berayun naik-turun merusak lingkaran
+    // sapuannya.
+    const out = e;
+    return {
+      pos: [track(u, [[0, CARRY_P[0]], [w, -1.5], [out, -1.5], [1, CARRY_P[0], easeOut]]),
+            track(u, [[0, CARRY_P[1]], [w, 1.45], [out, 1.4], [1, CARRY_P[1], easeOut]]),
+            track(u, [[0, CARRY_P[2]], [w, -0.85], [out, -0.8], [1, CARRY_P[2], easeOut]])],
+      rot: [track(u, [[0, CARRY_R[0]], [w, 14], [out, 18], [1, CARRY_R[0], easeOut]]),
+            track(u, [[0, CARRY_R[1]], [w, -44], [0.5, -52], [out, -40],
+                      [1, CARRY_R[1], easeOut]]),
+            0 * u]
+    };
+  }
+  if (kind === "support") {
+    return {
+      pos: [track(u, [[0, CARRY_P[0]], [0.25, -1.3], [0.78, -1.3], [1, CARRY_P[0]]]),
+            track(u, [[0, CARRY_P[1]], [0.25, 2.35], [0.78, 2.35], [1, CARRY_P[1]]]),
+            track(u, [[0, CARRY_P[2]], [0.25, -0.1], [0.78, -0.1], [1, CARRY_P[2]]])],
+      rot: [track(u, [[0, CARRY_R[0]], [0.25, 132], [0.78, 132], [1, CARRY_R[0]]]),
+            track(u, [[0, CARRY_R[1]], [0.25, 6], [0.78, 6], [1, CARRY_R[1]]]),
+            Math.sin(u * 44) * 1.5]
+    };
+  }
+  return { pos: CARRY_P.slice(), rot: CARRY_R.slice() };
+}
+
+function twoHand(p, R, clipName, ability) {
+  if (!R.twoHand) return p;
+  p.grip = true;
+  p.weapon = hammerCarry(clipName, ability, p, R.u);
+  return p;
+}
+
+function poseFor(clipName, ability, u, R) {
+  R.u = u;   // hammerCarry butuh u yang sama dengan pose badannya
+  if (clipName === "idle" || !ability) return twoHand(poseIdle(u, R), R, clipName, null);
+  const own = OWN_POSE[ability.id];
+  if (own) return twoHand(own(u, R), R, clipName, ability);
+  switch (ability.kind) {
+    case "leap": return twoHand(poseLeap(u, R), R, clipName, ability);
+    case "spin": return twoHand(poseSpin(u, R), R, clipName, ability);
+    case "push": return twoHand(posePush(u, R), R, clipName, ability);
+    case "throw": case "bounce": return twoHand(poseThrow(u, R), R, clipName, ability);
+    case "support": return twoHand(poseSupport(u, R), R, clipName, ability);
+    default: return twoHand(poseArc(u, clipName === "heavy", R), R, clipName, ability);
+  }
+}
+
+// --------------------------------------------------------- area serangan
+// Bentuknya DIBACA DARI DATA, tidak satu angka pun diketik ulang di sini:
+// `range` panjang kerucut (atau jari-jari untuk `spin`), `arcCos` kosinus
+// setengah sudutnya, `slamRadius` lingkaran hantaman lompat. HitTest.inCone
+// mengukur jarak dan arah secara DATAR di tanah — tinggi tidak dihitung —
+// jadi juring di lantai ini memang bentuk sebenarnya, bukan penyederhanaan.
+//
+// Lemparan tidak punya area: yang menentukan kena atau tidak di sana adalah
+// tabrakan proyektilnya sepanjang terbang, bukan sebuah bidang di tanah.
+// Support juga tidak: `range = 0`, dan sasarannya kawan, bukan lawan — itu
+// yang cincin biru lama sudah wakili.
+function areaShape(ability) {
+  if (!ability) return null;
+  const k = ability.kind;
+  if (k === "arc" || k === "push") {
+    const c = Math.max(-1, Math.min(1, ability.arcCos || 0));
+    return { r: ability.range, half: Math.acos(c) };
+  }
+  if (k === "spin") return { r: ability.range, half: Math.PI };
+  if (k === "leap") return { r: ability.slamRadius || 10, half: Math.PI };
+  return null;
+}
+
+function sectorPoints(r, half) {
+  const n = Math.max(12, Math.round((half / Math.PI) * 64));
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const a = -half + (2 * half * i) / n;
+    pts.push(new THREE.Vector3(Math.sin(a) * r, 0, -Math.cos(a) * r));
+  }
+  return pts;
+}
+
+function buildArea(shape) {
+  const g = new THREE.Group();
+  const pts = sectorPoints(shape.r, shape.half);
+  const pos = [0, 0, 0];
+  const idx = [];
+  for (const p of pts) pos.push(p.x, 0, p.z);
+  for (let i = 1; i < pts.length; i++) idx.push(0, i, i + 1);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color: 0xff2e3c, transparent: true, opacity: 0.16,
+    side: THREE.DoubleSide, depthWrite: false
+  }));
+  g.add(fill);
+  // Tepinya dipisah dan lebih pekat. Bidang merah transparan di atas lantai
+  // gelap kehilangan batasnya justru di bagian yang paling perlu dibaca:
+  // di mana area itu BERHENTI.
+  const edge = shape.half >= Math.PI - 1e-3 ? pts.slice() : [new THREE.Vector3()].concat(pts);
+  const line = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(edge),
+    new THREE.LineBasicMaterial({ color: 0xff5566, transparent: true, opacity: 0.75 }));
+  g.add(line);
+  g.userData = { fill: fill.material, line: line.material };
+  return g;
+}
+
+// ------------------------------------------------------------------ scene
+const weapons = WEAPON_DATA.weapons;
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+let clip = "idle", camMode = 0, silhouette = false, showBody = true, speed = 1;
+let stepping = false, stepU = 0, showArea = true;
+const CAMS = ["3/4 belakang", "depan", "samping", "atas"];
+const cells = [];
+let t0 = performance.now();
+
+function abilityOf(weapon, slot) {
+  if (slot === "idle") return null;
+  return (weapon.abilities || []).find(function (a) { return a.slot === slot; }) || null;
+}
+
+// Satu pose dipasang ke rangka. Dipakai frame() dan juga kalibrasi lantai,
+// supaya yang diukur kalibrasi benar-benar rangka yang sama.
+function applyPose(cell, p, shakeSeed) {
+  const sx = p.shake ? Math.sin(shakeSeed * 1900) * p.shake * 0.06 : 0;
+  const sy = p.shake ? Math.cos(shakeSeed * 2300) * p.shake * 0.05 : 0;
+  cell.root.position.set(p.rootPos[0] + sx, p.rootPos[1] + sy, p.rootPos[2]);
+  cell.root.rotation.y = p.rootRotY * DEG;
+  const sq = Math.min(p.squat, LEG_LEN * 0.55);
+  cell.legsG.position.set(HIP.x, HIP.y - sq, HIP.z);
+  cell.legsG.scale.y = 1 - sq / LEG_LEN;   // kaki memendek, telapak tetap menapak
+  cell.hipG.position.set(HIP.x, HIP.y - sq, HIP.z);
+  cell.hipG.rotation.set(p.hip[0] * DEG, p.hip[1] * DEG, p.hip[2] * DEG);
+  cell.chestG.rotation.set(p.chest[0] * DEG, p.chest[1] * DEG, p.chest[2] * DEG);
+  cell.headG.rotation.set(p.head[0] * DEG, p.head[1] * DEG, 0);
+  cell.shoulderG.rotation.set(p.sh[0] * DEG, p.sh[1] * DEG, p.sh[2] * DEG);
+  cell.elbowG.rotation.x = p.elbow * DEG;
+  cell.wristG.rotation.set(p.wrist[0] * DEG, p.wrist[1] * DEG, p.wrist[2] * DEG);
+  cell.lShoulderG.rotation.set(p.lsh[0] * DEG, p.lsh[1] * DEG, p.lsh[2] * DEG);
+  cell.lElbowG.rotation.x = p.lelbow * DEG;
+  cell.root.updateMatrixWorld(true);
+}
+
+// Dua tulang, satu sasaran. Sudut bahu dan tekukan siku dihitung dari jarak
+// ke sasaran (aturan kosinus), bukan dikunci satu per satu: telapak kiri yang
+// di-keyframe akan melayang lepas dari gagang begitu badannya berputar, dan
+// tangan yang tidak menempel di gagang lebih buruk daripada tidak ada tangan
+// kedua sama sekali.
+const BEND_HINT = new THREE.Vector3(-0.35, -1, -0.55).normalize();
+function aimTwoBone(shoulder, elbow, l1, l2, targetLocal) {
+  const v = targetLocal.clone().sub(shoulder.position);
+  let d = v.length();
+  if (d < 1e-4) return;
+  const dir = v.clone().divideScalar(d);
+  // Lengan boleh MEMANJANG sampai 18 persen kalau sasarannya di luar
+  // jangkauan. Itu kecurangan, dan disengaja: di frame paling ekstrem badan
+  // yang terpuntir membawa bahu menjauh dari gagang, dan pilihannya cuma dua
+  // -- lengan yang sedikit terlalu panjang, atau telapak yang melayang
+  // setengah stud di samping gagang. Yang kedua jauh lebih kelihatan.
+  const reach = (l1 + l2) * 0.995;
+  if (d > reach) {
+    const k = Math.min(d / reach, 1.18);
+    l1 *= k;
+    l2 *= k;
+    shoulder.scale.setScalar(k);
+  } else {
+    shoulder.scale.setScalar(1);
+  }
+  d = Math.max(Math.abs(l1 - l2) + 0.05, Math.min((l1 + l2) * 0.995, d));
+  const cl = (x) => Math.max(-1, Math.min(1, x));
+  // a: sudut antara lengan atas dan garis bahu-sasaran. e: tekukan siku.
+  const a = Math.acos(cl((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
+  const e = Math.PI - Math.acos(cl((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2)));
+  let n = new THREE.Vector3().crossVectors(dir, BEND_HINT);
+  if (n.lengthSq() < 1e-6) n.set(1, 0, 0); else n.normalize();
+  const w = new THREE.Vector3().crossVectors(n, dir);
+  const yAx = dir.clone().multiplyScalar(-Math.cos(a)).addScaledVector(w, Math.sin(a));
+  const zAx = w.clone().multiplyScalar(-Math.cos(a)).addScaledVector(dir, -Math.sin(a));
+  shoulder.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(n, yAx, zAx));
+  elbow.rotation.x = e;
+}
+
+// Telapak kiri mencari titik TERDEKAT di sepanjang gagang, bukan satu titik
+// tetap. Jadi waktu palunya diangkat ke atas kepala tangan kirinya merayap
+// turun ke pangkal gagang, persis seperti tangan sungguhan, dan tidak pernah
+// meminta lengan meraih lebih jauh dari panjangnya.
+// Rentang gagang yang boleh dipegang tiap tangan, dalam ruang senjata.
+// Tangan kanan tinggal di dekat pangkal; tangan kiri boleh merayap sampai
+// 3.2 stud ke depan — dan MEROSOT KEMBALI ke pangkal waktu palunya jatuh di
+// akhir tebasan, persis seperti tangan sungguhan, karena yang dicari selalu
+// titik TERDEKAT yang masih terjangkau.
+const HOLD_R = [-0.1, -2.0];
+const HOLD_L = [-0.4, -3.2];
+function solveHand(cell, shoulder, elbow, span) {
+  const a = cell.weaponG.localToWorld(new THREE.Vector3(0, 0, span[0]));
+  const b = cell.weaponG.localToWorld(new THREE.Vector3(0, 0, span[1]));
+  const sw = new THREE.Vector3().setFromMatrixPosition(shoulder.matrixWorld);
+  const ab = b.clone().sub(a);
+  const len2 = ab.lengthSq();
+  let t = len2 > 1e-6 ? sw.clone().sub(a).dot(ab) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const target = a.clone().addScaledVector(ab, t);
+  cell.chestG.worldToLocal(target);
+  aimTwoBone(shoulder, elbow, L1, L2, target);
+}
+
+// Satu tempat untuk menaruh senjata, dipakai frame(), penghitung bingkai,
+// dan kalibrasi lantai. Tiga salinan logika yang sama pernah membuat bingkai
+// dihitung dari pose yang tidak pernah muncul di layar.
+function placeWeapon(cell, p, ability) {
+  if (p.fly !== null && ability) {
+    cell.weaponG.position.copy(flightPos(ability.kind, p.fly));
+    cell.weaponG.quaternion.copy(
+      flightQuat(cell.weapon.id, ability.kind, p.fly, cell.heldQ));
+    cell.root.updateMatrixWorld(true);
+    return;
+  }
+  if (p.weapon) {
+    // Dua tangan: senjatanya yang ditempatkan, kedua lengan menyusul.
+    cell.weaponG.position.set(p.weapon.pos[0], p.weapon.pos[1], p.weapon.pos[2]);
+    cell.weaponG.rotation.set(p.weapon.rot[0] * DEG, p.weapon.rot[1] * DEG,
+                              p.weapon.rot[2] * DEG);
+    cell.root.updateMatrixWorld(true);
+    solveHand(cell, cell.shoulderG, cell.elbowG, HOLD_R);
+    solveHand(cell, cell.lShoulderG, cell.lElbowG, HOLD_L);
+    cell.root.updateMatrixWorld(true);
+    return;
+  }
+  weldWeapon(cell);
+  cell.heldQ.copy(cell.weaponG.quaternion);
+}
+
+function weldWeapon(cell) {
+  cell.weaponG.position.setFromMatrixPosition(cell.wristG.matrixWorld);
+  cell.weaponG.quaternion.setFromRotationMatrix(cell.wristG.matrixWorld);
+  cell.root.worldToLocal(cell.weaponG.position);
+  cell.weaponG.quaternion.premultiply(cell.root.quaternion.clone().invert());
+  cell.root.updateMatrixWorld(true);
+}
+
+// Seberapa curam senjata ini boleh menunduk sebelum menembus lantai. Dicari
+// dengan mencoba, bukan dihitung: yang menentukan bukan cuma panjangnya tapi
+// juga tinggi kepalanya, posisi telapak sesudah siku menekuk, dan seberapa
+// rendah pemain berjongkok. Marginnya 0.08 stud, jadi hantaman yang paling
+// dalam berhenti MENYENTUH lantai, bukan melayang di atasnya.
+function calibrateFloor(cell) {
+  let lo = -80, hi = 20;   // lo pasti menembus, hi pasti aman
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    const p = pose();
+    p.squat = 0.2;
+    setAim(p, { pitch: 0, minPitch: -999 }, mid, cell.rest.bend, 0, 0);
+    applyPose(cell, p, 0);
+    weldWeapon(cell);
+    const b = new THREE.Box3().setFromObject(cell.weaponG);
+    if (b.min.y < FLOOR_Y + 0.08) lo = mid; else hi = mid;
+  }
+  return hi;
+}
+
+function box(s, o, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(s[0], s[1], s[2]), mat);
+  m.position.set(o[0], o[1], o[2]);
+  return m;
+}
+
+function buildCells() {
+  cells.length = 0;
+  weapons.forEach(function (w, idx) {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(silhouette ? 0xffffff : PALETTE_DARK);
+    if (!silhouette) {
+      scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2f3a, 0.9));
+      const d = new THREE.DirectionalLight(0xffffff, 1.5);
+      d.position.set(4, 7, 5); scene.add(d);
+      const f = new THREE.DirectionalLight(0x89b4ff, 0.5);
+      f.position.set(-5, 2, -4); scene.add(f);
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(80, 80),
+        new THREE.MeshStandardMaterial({ color: 0x191d26, roughness: 1 }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(-1.5, FLOOR_Y, 0);
+      scene.add(floor);
+    }
+
+    const root = new THREE.Group();
+    const legsG = new THREE.Group();
+    const hipG = new THREE.Group();
+    const chestG = new THREE.Group();
+    const headG = new THREE.Group();
+    const shoulderG = new THREE.Group();
+    const elbowG = new THREE.Group();
+    const wristG = new THREE.Group();
+    const lShoulderG = new THREE.Group();
+    const lElbowG = new THREE.Group();
+    const lWristG = new THREE.Group();
+
+    legsG.position.copy(HIP);
+    hipG.position.copy(HIP);
+    headG.position.set(HEAD.o[0], HEAD.o[1], HEAD.o[2]);
+    shoulderG.position.copy(SHOULDER_R);
+    elbowG.position.set(0, ELBOW_Y, 0);
+    wristG.position.set(0, HAND_Y, 0);
+    lShoulderG.position.copy(SHOULDER_L);
+    lElbowG.position.set(0, ELBOW_Y, 0);
+    lWristG.position.set(0, HAND_Y, 0);
+
+    if (showBody) {
+      const mat = bodyMaterial(silhouette);
+      for (const l of LEGS) legsG.add(box(l.s, l.o, mat));
+      for (const c of CHEST_PARTS) chestG.add(box(c.s, c.o, mat));
+      headG.add(box(HEAD.s, [0, 0, 0], mat));
+      shoulderG.add(box(UPPER.s, UPPER.o, mat));
+      elbowG.add(box(FORE.s, FORE.o, mat));
+      lShoulderG.add(box(UPPER.s, UPPER.o, mat));
+      lElbowG.add(box(FORE.s, FORE.o, mat));
+    }
+    elbowG.add(wristG);
+    shoulderG.add(elbowG);
+    lElbowG.add(lWristG);
+    lShoulderG.add(lElbowG);
+    chestG.add(headG);
+    chestG.add(shoulderG);
+    chestG.add(lShoulderG);
+    hipG.add(chestG);
+    root.add(legsG);
+    root.add(hipG);
+
+    // Senjata ditempel ke root, bukan ke pergelangan: waktu dilempar dia harus
+    // bisa lepas dari lengan tanpa ikut terputar bersamanya.
+    const weaponG = buildWeapon(w, silhouette);
+    root.add(weaponG);
+    scene.add(root);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.1, 48),
+      new THREE.MeshBasicMaterial({ color: 0x00d4ff, transparent: true,
+                                    opacity: 0.5, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(-1.5, FLOOR_Y + 0.07, 0);
+    ring.visible = false;
+    root.add(ring);
+
+    // Postur diam dihitung dari senjatanya sendiri, bukan satu angka untuk
+    // semua: `heft` dari panjangnya (palu paling berat), dan sudut turunnya
+    // diukur calibrateFloor() supaya ujung senjata sepanjang 6.6 stud tidak
+    // menembus lantai waktu pemain berdiri santai.
+    const len = Math.abs(w.muzzle[2]);
+    const heft = Math.min(1, Math.max(0, (len - 1.5) / 5.2));
+    const cell = {
+      weapon: w, scene: scene, root: root, legsG: legsG, hipG: hipG, chestG: chestG,
+      headG: headG, shoulderG: shoulderG, elbowG: elbowG, wristG: wristG,
+      lShoulderG: lShoulderG, lElbowG: lElbowG, lWristG: lWristG,
+      weaponG: weaponG, ring: ring, camera: null, rect: null,
+      areaG: null, heldQ: new THREE.Quaternion(),
+      rest: { pitch: -26, bend: 12 + heft * 8, yaw: 7, heft: heft,
+              phase: idx * 0.23, minPitch: -999,
+              // Palu dua tangan. Toya sama panjangnya tapi tetap satu tangan:
+              // toya memang diputar satu tangan, dan kalau keduanya dua
+              // tangan, perbedaan dua senjata terpanjang ini hilang.
+              twoHand: w.id === "weapon_hammer" }
+    };
+    cell.rest.minPitch = calibrateFloor(cell);
+    cell.rest.pitch = Math.max(-26, cell.rest.minPitch);
+    cells.push(cell);
+  });
+  layout();
+}
+
+// Bingkai dihitung dari KLIP YANG SEDANG DIPILIH, bukan dari kotak senjatanya.
+// Versi sebelumnya memakai jangkauan ayunan sebagai angka tetap, dan begitu
+// klip lompatnya dibuat betul-betul melompat — 2 stud ke atas sambil
+// mengangkat palu 6.6 stud — setengah gerakannya hilang di atas layar. Di sini
+// posenya dicicipi dulu, baru kameranya mundur sejauh yang perlu.
+const LOOK = new THREE.Vector3(-1.1, 1.5, -1.3);
+function fitRadius(cell, clipName) {
+  const ab = abilityOf(cell.weapon, clipName);
+  const b = new THREE.Box3();
+  for (let i = 0; i <= 20; i++) {
+    const u = i / 20;
+    const p = poseFor(clipName, ab, u, cell.rest);
+    applyPose(cell, p, u);
+    placeWeapon(cell, p, ab);
+    b.expandByObject(cell.weaponG);
+    b.expandByObject(cell.hipG);
+  }
+  let r = 3;
+  const shape = showArea ? areaShape(ab) : null;
+  if (shape) {
+    // Area 12-14 stud jauh lebih besar dari orangnya, dan memang itu yang
+    // perlu dilihat waktu menilainya. Tombol Area mematikannya kembali.
+    const cz = ab.kind === "leap" ? -5.2 : 0;
+    r = Math.max(r, shape.r + Math.abs(cz - LOOK.z), shape.r + Math.abs(LOOK.x));
+  }
+  for (const x of [b.min.x, b.max.x]) {
+    for (const y of [b.min.y, b.max.y]) {
+      for (const z of [b.min.z, b.max.z]) {
+        r = Math.max(r, new THREE.Vector3(x, y, z).sub(LOOK).length());
+      }
+    }
+  }
+  return r;
+}
+
+// Keterangan area di bawah nama kemampuan. Angkanya diambil dari data yang
+// sama dengan yang menggambar juringnya, jadi label dan gambar tidak bisa
+// berselisih.
+function areaLabel(ab) {
+  const shape = areaShape(ab);
+  if (!shape) return " / tanpa area";
+  const deg = Math.round((shape.half * 2 * 180) / Math.PI);
+  const who = " / " + ab.maxTargets + " sasaran";
+  if (shape.half >= Math.PI - 1e-3) {
+    return " / lingkaran " + shape.r + " stud" + who;
+  }
+  return " / kerucut " + shape.r + " stud " + deg + " derajat" + who;
+}
+
+function layout() {
+  const w = document.getElementById("wrap").clientWidth || innerWidth;
+  const cols = 2, cellW = Math.floor(w / cols), cellH = Math.floor(cellW * 0.62);
+  const rows = Math.ceil(cells.length / cols);
+  renderer.setSize(w, cellH * rows, false);
+  canvas.style.width = w + "px";
+  canvas.style.height = (cellH * rows) + "px";
+
+  const labels = document.getElementById("labels");
+  labels.innerHTML = "";
+  cells.forEach(function (cell, i) {
+    const cx = (i % cols) * cellW, cy = Math.floor(i / cols) * cellH;
+    cell.rect = { x: cx, y: cy, w: cellW, h: cellH };
+
+    const fov = 34;
+    const cam = new THREE.PerspectiveCamera(fov, cellW / cellH, 0.1, 300);
+    const vFov = fov * DEG;
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * (cellW / cellH));
+    const dist = (fitRadius(cell, clip) * 1.08) / Math.sin(Math.min(vFov, hFov) / 2);
+    const dirs = [
+      new THREE.Vector3(0.5, 0.3, 0.81),   // 3/4 belakang: sudut rekan setim
+      new THREE.Vector3(0.3, 0.26, -0.92), // depan: sudut musuh, dan kartu Loadout
+      new THREE.Vector3(1, 0.22, 0),       // samping: paling jujur soal panjang
+      new THREE.Vector3(0.12, 1, 0.3)      // atas: satu-satunya sudut yang
+                                           // jujur soal bentuk area serangan
+    ];
+    cam.position.copy(LOOK).add(dirs[camMode].clone().normalize().multiplyScalar(dist));
+    cam.lookAt(LOOK);
+    cell.camera = cam;
+
+    const ab = abilityOf(cell.weapon, clip);
+    // Area dibangun ulang tiap ganti klip: bentuknya milik kemampuan, bukan
+    // milik senjata, dan membangun ulang satu juring itu murah.
+    if (cell.areaG) { cell.scene.remove(cell.areaG); cell.areaG = null; }
+    const shape = showArea ? areaShape(ab) : null;
+    if (shape) {
+      cell.areaG = buildArea(shape);
+      cell.areaG.position.y = FLOOR_Y + 0.04;
+      cell.scene.add(cell.areaG);
+    }
+
+    const el = document.createElement("div");
+    el.className = "lb";
+    el.style.left = (cx + 10) + "px";
+    el.style.top = (cy + 8) + "px";
+    el.style.color = silhouette ? "#333" : "#e6e9ef";
+    const len = Math.abs(cell.weapon.muzzle[2]).toFixed(1);
+    el.innerHTML = "<b>" + cell.weapon.name + "</b> <span>" + cell.weapon.pieces.length +
+      "p / " + len + "st</span><br>" +
+      (ab ? "<i>" + ab.name + "</i> <span>" + ab.kind + " / cd " + ab.cooldown + "s" +
+            (ab.windup ? " / windup " + ab.windup + "s" : "") + areaLabel(ab) + "</span>"
+          : "<i>Idle</i>");
+    labels.appendChild(el);
+  });
+}
+
+function frame() {
+  const h = renderer.domElement.height / renderer.getPixelRatio();
+  const now = performance.now();
+
+  for (const cell of cells) {
+    const ab = abilityOf(cell.weapon, clip);
+    // Durasi per sel, bukan satu untuk semua: Tusuk 0.62 detik berdampingan
+    // dengan Hantam 1.5 detik, dan perbedaan irama itu bagian dari perbedaan
+    // senjatanya.
+    const dur = clipSeconds(clip, ab, cell.rest) / speed;
+    const u = stepping ? stepU : (((now - t0) / 1000) % dur) / dur;
+    const p = poseFor(clip, ab, u, cell.rest);
+
+    // Getaran benturan ikut di applyPose: dipasang di root, frekuensi tinggi,
+    // mereda cepat. Itu satu-satunya tempat di harness ini yang memakai nilai
+    // acak-acakan, dan disengaja — guncangan berpola terbaca sebagai mesin.
+    applyPose(cell, p, u);
+
+    cell.ring.visible = !!p.ring;
+    if (p.ring) {
+      const s = 0.6 + p.ring * 5.5;
+      cell.ring.scale.set(s, s, s);
+      cell.ring.material.opacity = 0.55 * (1 - p.ring * 0.75);
+    }
+
+    // Sikap terakhir di tangan ikut disimpan di dalam placeWeapon, dan itu
+    // yang jadi titik tolak peralihan ke sikap mendatar waktu dilempar.
+    placeWeapon(cell, p, ab);
+
+    if (cell.areaG) {
+      cell.areaG.visible = p.area > 0.01;
+      if (cell.areaG.visible) {
+        // Juringnya mengikuti pemain dan arah hadapnya, kecuali kalau pose
+        // memaku tempatnya (lompat hantam).
+        const at = p.areaAt;
+        cell.areaG.position.x = at ? at[0] : cell.root.position.x;
+        cell.areaG.position.z = at ? at[1] : cell.root.position.z;
+        cell.areaG.rotation.y = at ? 0 : cell.root.rotation.y;
+        cell.areaG.userData.fill.opacity = 0.1 + p.area * 0.22;
+        cell.areaG.userData.line.opacity = 0.35 + p.area * 0.5;
+      }
+    }
+
+    const r = cell.rect, bottom = h - r.y - r.h;
+    renderer.setViewport(r.x, bottom, r.w, r.h);
+    renderer.setScissor(r.x, bottom, r.w, r.h);
+    renderer.setScissorTest(true);
+    renderer.render(cell.scene, cell.camera);
+  }
+  requestAnimationFrame(frame);
+}
+
+document.querySelectorAll("button.clip").forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll("button.clip").forEach(function (x) { x.classList.remove("on"); });
+    b.classList.add("on");
+    clip = b.dataset.clip;
+    t0 = performance.now();
+    stepU = 0;
+    layout();
+  };
+});
+document.getElementById("bcam").onclick = function (e) {
+  camMode = (camMode + 1) % CAMS.length;
+  e.target.textContent = "Kamera: " + CAMS[camMode];
+  layout();
+};
+document.getElementById("bsil").onclick = function (e) {
+  silhouette = !silhouette;
+  e.target.textContent = "Siluet: " + (silhouette ? "on" : "off");
+  e.target.classList.toggle("on", silhouette);
+  buildCells();
+};
+document.getElementById("bbody").onclick = function (e) {
+  showBody = !showBody;
+  e.target.textContent = "Badan: " + (showBody ? "on" : "off");
+  e.target.classList.toggle("on", showBody);
+  buildCells();
+};
+document.getElementById("bslow").onclick = function (e) {
+  speed = speed === 1 ? 0.35 : (speed === 0.35 ? 0.15 : 1);
+  e.target.textContent = "Kecepatan: " + speed + "x";
+  e.target.classList.toggle("on", speed !== 1);
+  t0 = performance.now();
+};
+// Step: maju per 2% klip dengan panah kiri/kanan. Timing hentakan tidak bisa
+// dinilai dari gerakan yang berjalan terus; yang perlu dilihat satu per satu
+// justru frame di sekitar titik kontak.
+document.getElementById("barea").onclick = function (e) {
+  showArea = !showArea;
+  e.target.textContent = "Area: " + (showArea ? "on" : "off");
+  e.target.classList.toggle("on", showArea);
+  layout();   // bingkai ikut berubah: area 14 stud jauh lebih besar dari orangnya
+};
+const bstep = document.getElementById("bstep");
+bstep.onclick = function () {
+  stepping = !stepping;
+  bstep.textContent = "Step: " + (stepping ? "0%" : "off");
+  bstep.classList.toggle("on", stepping);
+  if (!stepping) t0 = performance.now();
+};
+addEventListener("keydown", function (ev) {
+  if (!stepping) return;
+  if (ev.key === "ArrowRight") stepU = (stepU + 0.02) % 1;
+  else if (ev.key === "ArrowLeft") stepU = (stepU + 0.98) % 1;
+  else return;
+  bstep.textContent = "Step: " + Math.round(stepU * 100) + "%";
+  ev.preventDefault();
+});
+addEventListener("resize", layout);
+
+document.getElementById("note").textContent = weapons.length + " senjata / validate " +
+  (WEAPON_DATA.validate.ok ? "hijau" : "MERAH: " + WEAPON_DATA.validate.err);
+buildCells();
+frame();
+</script>
