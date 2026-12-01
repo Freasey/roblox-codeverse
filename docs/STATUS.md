@@ -9,8 +9,8 @@ informasinya ikut hilang.
 **kenyataan**. Kalau keduanya berbeda, dokumen ini yang benar — perbarui dia
 tiap kali ada milestone tutup atau ada hasil playtest.
 
-Terakhir diperbarui: 2026-11-30, sesudah senjata arena dirombak jadi empat
-kemampuan dan lima pilihan stat.
+Terakhir diperbarui: 2026-12-01, sesudah tiga bentuk senjata wave 5
+digambar dan harness pratinjaunya masuk repo.
 
 ## 0. Perombakan senjata arena (30 November 2026) — BELUM DIUJI DI GAME
 
@@ -36,9 +36,10 @@ Seluruh sistem progres senjata DI DALAM match diganti. Yang berlaku sekarang:
 
 **Yang belum ada, dan sudah diketahui:**
 
-* **Model tiga bentuk baru belum digambar.** `WeaponService` jatuh ke bentuk
-  Patch Wrench untuk ketiganya, jadi palu, rod, dan perisai masih terlihat
-  seperti kunci pas. Briefnya: `docs/DESAIN_MODEL_SENJATA.md`.
+* **Model tiga bentuk baru sudah digambar** (1 Desember 2026), jadi
+  `WeaponService` tidak lagi jatuh ke bentuk Patch Wrench untuk ketiganya.
+  Ukuran dan alasan tiap angkanya di bagian 4.z; briefnya tetap
+  `docs/DESAIN_MODEL_SENJATA.md`.
 * **Belum pernah dijalankan di game.** Seluruh perombakan ini lolos stylua,
   selene, dua pass type check, dan 358 unit test — tapi tidak satu pun dari itu
   menyentuh Roblox yang sedang berjalan. Lompatan palu, dorongan perisai, dan
@@ -798,6 +799,60 @@ adanya ke pemain. Setelan kualitas efek dan guncangan kamera DIPAKAI sekarang:
 `CameraController.shake` menolak kalau guncangan dimatikan, dan `FxController`
 memotong jumlah pecahan serta jatah efek per detik sesuai kualitas.
 
+### 4.z Tiga bentuk senjata wave 5 digambar (2026-12-01)
+
+Palu, rod, dan perisai sekarang punya bentuknya sendiri di
+`WeaponVisuals.luau`, dirakit dari Block, Ball, dan Cylinder saja -- tanpa
+mesh, tanpa union, tanpa satu pun aset diunggah. **Belum pernah dilihat di
+Roblox satu kali pun**; yang ada di bawahnya stylua, selene, dan 358 unit test,
+ditambah pratinjau di browser yang bukan Roblox.
+
+**Ukurannya, dan kenapa sebesar itu:**
+
+| Bentuk | Panjang (muzzle) | Yang membuatnya terbaca |
+| --- | --- | --- |
+| Hotfix Hammer | 6.6 stud | gagang 0.42 lawan kepala 2.1 -- rasio lima kali |
+| Debug Rod | 6.0 stud | selongsong neon dominan, dipotong pegangan gelap di tengah |
+| Firewall Shield | 1.55 stud | lebar, bukan panjang: muka 2.7 stud, pelek 2.9 |
+
+Palu dan rod **melanggar aturan "panjang siluet = jangkauan"** yang dipegang
+sisa file itu, dan itu dilanggar sadar: dua-duanya lebih panjang dari tinggi
+pemainnya sendiri. Yang menahan salah baca bukan panjangnya tapi perbandingan
+tebal, karena tidak ada senjata jarak jauh di file ini yang punya rasio
+segitu. Perisai melanggar aturan yang sama dari arah berlawanan -- muzzle-nya
+cuma 1.55 stud -- dan dia satu-satunya yang memakai sumbu asli Cylinder, jadi
+dia dibawa menempel di sisi luar lengan kanan, bukan melayang seperti piring
+di depan telapak tangan.
+
+**Alat yang ikut masuk: `tools/weapon-preview/`.** Ukuran sebesar itu tidak
+bisa diputuskan dari angka di berkas Luau, jadi ada harness browser yang
+memuat `WeaponVisuals.luau` dan `Abilities.luau` apa adanya lewat
+`luau.load`, lalu menggambar keempat senjata di satu halaman dengan boneka
+berskala pemain. Dia **tidak mengetik ulang satu angka pun**, dan hasil
+dump-nya (`weapons.js`) tidak di-commit supaya tidak jadi sumber kebenaran
+kedua. `tools/` tidak dipetakan Rojo dan tidak disentuh stylua, selene,
+maupun type check -- lihat `tools/weapon-preview/README.md`.
+
+**`docs/AREA_SERANGAN.md`** mencatat sembilan area serangan: bentuk, ukuran,
+dan dari medan `Abilities.luau` mana angkanya datang. Dua hal langsung
+kelihatan begitu areanya digambar, dan dua-duanya keputusan desain yang
+menunggu ditinjau: kerucut tersempit masih 120 derajat (Ayun Lebar 180 penuh,
+jadi arah bidik tidak berpengaruh sama sekali), dan jangkauannya kira-kira
+empat kali panjang senjata yang terlihat mengayun. **Tidak ada satu angka di
+`Abilities.luau` yang diubah** untuk dokumen itu.
+
+**Yang BUKAN dijanjikan bagian ini:**
+
+- **Gerakan di harness bukan gerakan game.** Animasi arena dihitung tiap frame
+  oleh `FxController`; yang di harness ditulis terpisah untuk menilai siluet
+  dan panjang, dan panjang tiap klipnya dipilih supaya enak dilihat, bukan
+  disalin dari `cooldown`.
+- **Game belum menggambar area serangan untuk pemain.** Itu alat bantu desain.
+  Kalau area ini mau muncul sebagai telegraf serangan, tempatnya `FxController`
+  dan itu belum dikerjakan.
+- **Bahan dan cahaya di harness tidak sama dengan Roblox.** Neon di sana cuma
+  warna datar, jadi yang terbukti bentuk dan kontras, bukan kilaunya.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian
@@ -942,6 +997,14 @@ kebiasaan itu akan menelan kegagalan yang sungguhan juga.
   dengan 258 dan tiga baris M1 yang naik jadi `OK`. Rasio maupun pembilangnya
   belum dihitung ulang; `docs/TEST_CASES.md` bagian 3.2 adalah sumber yang
   benar untuk cakupan harness.
+
+- **Komentar fallback di `WeaponService.luau` sudah basi.** Dia masih
+  mengatakan bentuk palu, rod, dan perisai "belum digambar" dan menunjuk
+  `DESAIN_MODEL_SENJATA.md`, padahal ketiganya sudah ada sejak 1 Desember 2026
+  sehingga cabang itu tidak pernah diambil lagi untuk keluarga Wrench.
+  Kodenya benar -- fallback-nya tetap berguna untuk senjata yang suatu hari
+  ditambahkan ke `Weapons.luau` tanpa bentuk -- yang perlu diperbaiki cuma
+  kalimatnya.
 
 ## 8. Kebiasaan kerja yang berlaku di repo ini
 
