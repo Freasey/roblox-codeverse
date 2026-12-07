@@ -177,16 +177,42 @@ local function intendedWeapon(player: Player): string?
 	return weaponSource(player.UserId)
 end
 
+-- Model senjatanya masih benar-benar ada di karakter?
+--
+-- Dulu pemeriksaan berkala cuma membandingkan id: kalau `equipped` bilang
+-- "weapon_starter" dan yang diinginkan juga "weapon_starter", dia pulang tanpa
+-- melihat apa pun. Artinya model yang HILANG setelah terpasang tidak pernah
+-- dibangun ulang -- pembukuannya masih mengaku senjata itu terpasang, dan
+-- pembukuan itu yang dipercaya, bukan karakternya.
+--
+-- Itu bukan kemungkinan teoretis: apa pun yang menghapus Model `Weapon` atau
+-- mengganti `RightHand` setelah senjata dilas (respawn yang lolos, rig yang
+-- dirakit ulang, aksesori yang menyusul) akan meninggalkan pemain bertangan
+-- kosong selamanya sampai dia mati. Sekarang karakter yang jadi sumber
+-- kebenaran, dan `equipped` cuma jadi cara menghindari membangun ulang dua
+-- kali per detik tanpa alasan.
+local function weaponPresent(player: Player): boolean
+	local character = player.Character
+	if character == nil then
+		return false
+	end
+	return character:FindFirstChild(CONTAINER_NAME) ~= nil
+end
+
 local function refresh(player: Player, force: boolean)
 	local weaponId = intendedWeapon(player)
 	if weaponId == nil then
 		return
 	end
-	if not force and equipped[player.UserId] == weaponId then
+	if not force and equipped[player.UserId] == weaponId and weaponPresent(player) then
 		return
 	end
 	if buildWeapon(player, weaponId) then
 		equipped[player.UserId] = weaponId
+	else
+		-- Gagal membangun berarti pembukuannya harus ikut lupa, kalau tidak
+		-- percobaan berikutnya akan dilewati oleh penjaga di atas.
+		equipped[player.UserId] = nil
 	end
 end
 
@@ -215,6 +241,19 @@ function WeaponService.start()
 			-- hampir selalu terlalu cepat.
 			if character:FindFirstChild(HAND_NAME) == nil then
 				if character:WaitForChild(HAND_NAME, 10) == nil then
+					-- Dulu ini pulang diam-diam, dan itu kenapa "senjatanya kok
+					-- tidak ada" tidak meninggalkan satu baris pun di Output.
+					-- Rig R6 tidak punya `RightHand` sama sekali, jadi pesan
+					-- ini juga yang akan menjawabnya kalau suatu hari ada
+					-- pemain yang masuk dengan rig itu.
+					warn(
+						string.format(
+							"[%s] %s tidak punya %s setelah 10 detik; senjata tidak dipasang",
+							Config.GAME_NAME,
+							player.Name,
+							HAND_NAME
+						)
+					)
 					return
 				end
 			end
