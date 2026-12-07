@@ -18,7 +18,7 @@
 -- sebelum start()-nya jalan. Jadi dia selalu pertama.
 --
 -- Yang TIDAK ada, dan sengaja: kamera, animator, input, HUD, efek, sikap
--- badan, panduan, kartu info. Semuanya milik arena. Place ini tidak punya
+-- badan, kartu info. Semuanya milik arena. Place ini tidak punya
 -- karakter sama sekali -- `Players.CharacterAutoLoads` disetel false lewat
 -- `lobby.project.json` -- jadi tidak ada yang bisa dikendalikan, dianimasikan,
 -- atau diikuti kamera.

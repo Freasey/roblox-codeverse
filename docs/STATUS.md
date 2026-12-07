@@ -878,6 +878,23 @@ hancur, jadi jalur itu tertutup tanpa pengecekan tambahan.
   `Config.MATCH_SHOP_ITEMS_ENABLED` masih `false`; kalau shop dinyalakan lagi,
   item itu perlu ditimbang ulang.
 
+### 4.ab Panel panduan F1 dihapus dari arena (2026-12-07)
+
+`GuideController.luau` dihapus seluruhnya, beserta require dan `start()`-nya
+di `src/client/init.client.luau`. Panel tiga tab (Cara Bermain / Musuh /
+Coming Soon) tidak ada lagi di arena, dan F1 tidak lagi melakukan apa pun.
+
+**Kenapa dihapus, bukan diperbaiki:** sejak kunci bahu masuk, kursor terkunci
+di tengah layar sepanjang match, jadi tombol X panelnya tidak bisa diklik --
+panel yang terbuka tidak bisa ditutup lagi. Itu bisa diperbaiki dengan
+menambahkan panel ini ke `uiWantsMouse()` di `InputController`, tapi Daffa
+memilih membuangnya.
+
+**Utang yang ikut terlihat dari sini:** `uiWantsMouse()` sekarang cuma
+melepas kursor untuk panel pilihan stat (`FormController`). Panel apa pun yang
+ditambahkan ke arena nanti akan mengalami hal yang sama kalau lupa didaftarkan
+di sana. `ResultController` dan `InfoCardController` belum diperiksa untuk ini.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

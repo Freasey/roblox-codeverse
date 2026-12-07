@@ -23,7 +23,6 @@ local AbilityBarController = require(Controllers.AbilityBarController)
 local CameraController = require(Controllers.CameraController)
 local CharacterAnimatorController = require(Controllers.CharacterAnimatorController)
 local FxController = require(Controllers.FxController)
-local GuideController = require(Controllers.GuideController)
 local HudController = require(Controllers.HudController)
 local InfoCardController = require(Controllers.InfoCardController)
 local InputController = require(Controllers.InputController)
@@ -71,13 +70,12 @@ CameraController.start()
 FxController.start()
 
 StanceController.start()
-GuideController.start()
 
 -- `LobbyController` dan `LeaderboardController` TIDAK ADA LAGI di place ini.
 -- Keduanya pindah ke place lobby bersama layarnya: panel senjata, tombol siap,
 -- pilihan kesulitan, dan papan wave tertinggi semuanya terjadi sebelum pemain
 -- berangkat. Place ini cuma menjalankan match, jadi yang tersisa HUD, input,
--- toko match, layar hasil, dan panduan.
+-- toko match, dan layar hasil.
 HudController.start()
 InputController.start()
 ResultController.start()
