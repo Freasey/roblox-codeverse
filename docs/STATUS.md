@@ -922,6 +922,32 @@ yang tertinggal akan membuat auto-hide lama menutup kartu berikutnya.
 **Yang BUKAN janji:** belum diuji di game. Bukti butuh boss dikalahkan dulu,
 dan itu wave 5 ke atas.
 
+### 4.ad Senjata tidak muncul di tangan — diperbaiki, penyebab belum pasti (2026-12-07)
+
+Daffa masuk arena dan tangannya kosong. Setelah `weaponPresent()` masuk
+(commit 1b017ab) senjatanya muncul, dan itu dikonfirmasi langsung di game.
+
+**Dua cacat yang diperbaiki sekaligus, dan itu sebabnya penyebabnya belum
+pasti:**
+
+1. Pemeriksaan berkala cuma membandingkan id, tidak pernah melihat karakter.
+   Model yang hilang setelah terpasang tidak akan pernah dibangun ulang.
+2. `buildWeapon` yang gagal tidak mengosongkan `equipped`, jadi percobaan
+   berikutnya bisa dilewati penjaga yang sama.
+
+Keduanya cacat nyata, tapi karena dikirim bersama, tidak ada cara tahu yang
+mana yang menyembuhkan gejalanya.
+
+**Yang sudah pasti:** satu-satunya `:Destroy()` atas Model `Weapon` di seluruh
+repo ada di `clearWeapon`, dan dia cuma dipanggil dari `buildWeapon` setelah
+`handOf` berhasil. Jadi bukan kode kita yang membuangnya -- kalau model itu
+memang hilang setelah terpasang, yang membuangnya ada di luar WeaponService.
+
+**Alat untuk memastikan, sudah terpasang:** rebuild yang dipicu "model hilang"
+sekarang menulis warn dengan nama pemainnya. Selama pesan itu tidak pernah
+muncul di Output, berarti cacat nomor 2 yang jadi penyebabnya dan tidak ada
+yang menghapus model apa pun. Kalau muncul, pesannya yang menunjukkan kapan.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

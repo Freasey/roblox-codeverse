@@ -204,8 +204,21 @@ local function refresh(player: Player, force: boolean)
 	if weaponId == nil then
 		return
 	end
-	if not force and equipped[player.UserId] == weaponId and weaponPresent(player) then
-		return
+	if not force and equipped[player.UserId] == weaponId then
+		if weaponPresent(player) then
+			return
+		end
+		-- Pembukuan bilang terpasang, karakternya bilang tidak. Dibangun ulang
+		-- DAN dicatat: penyembuhan diam-diam adalah cara paling rapi untuk
+		-- mengubur penyebabnya selamanya. Selama pesan ini tidak pernah
+		-- muncul, tidak ada yang menghapus model setelah terpasang.
+		warn(
+			string.format(
+				"[%s] model senjata %s hilang dari karakter; dibangun ulang",
+				Config.GAME_NAME,
+				player.Name
+			)
+		)
 	end
 	if buildWeapon(player, weaponId) then
 		equipped[player.UserId] = weaponId
