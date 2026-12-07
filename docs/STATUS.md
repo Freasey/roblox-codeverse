@@ -960,8 +960,12 @@ kemampuan: `arc_light`, `arc_heavy`, `leap`, `spin`, `push`, `throw`,
 `support`, `shoot`. `bounce` memakai gerakan lempar yang sama -- yang
 membedakan keduanya terjadi sesudah benda lepas dari tangan.
 
-**Rantainya:** `CombatService` menulis atribut `AttackMove` bersama
-`AttackSeq`, isinya `Poses.moveFor(ability.kind, slot)`. `CharacterAnimator-
+**Rantainya:** `CombatService` menulis atribut `AttackMove` lalu `AttackSeq`,
+isinya `Poses.moveFor(ability.kind, slot)`. Urutan itu syarat, bukan selera:
+`AttackSeq` pemicunya, dan pemicu yang ditulis lebih dulu membuat client
+membaca `AttackMove` yang belum sampai -- gerakan serangan SEBELUMNYA, atau
+cadangan pada serangan pertama. Versi pertama (e435370) salah urutan dan
+gejalanya terbaca sebagai "animasinya tidak berubah sama sekali". `CharacterAnimator-
 Controller` membacanya; `WeaponKind` tinggal jadi cadangan untuk karakter yang
 sudah hidup sebelum server menulis atribut itu pertama kali. Server yang
 memutuskan, bukan client yang menyimpulkan: salinan kedua aturan itu yang

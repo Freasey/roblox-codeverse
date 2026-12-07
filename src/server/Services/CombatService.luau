@@ -622,14 +622,29 @@ local function onUse(player: Player, rawSlot: unknown, rawDirection: unknown, ra
 	-- meleset akan mengira tombolnya tidak terbaca.
 	local character = player.Character
 	if character ~= nil then
-		local sequence = character:GetAttribute("AttackSeq")
-		character:SetAttribute("AttackSeq", if type(sequence) == "number" then sequence + 1 else 1)
-		character:SetAttribute("AttackSlot", slot)
-		-- Gerakan animasinya diputuskan DI SINI, bukan disimpulkan client dari
+		-- URUTANNYA PENTING, DAN `AttackSeq` HARUS TERAKHIR.
+		--
+		-- `AttackSeq` adalah PEMICUNYA: client menyambung
+		-- `GetAttributeChangedSignal("AttackSeq")` dan, begitu sinyal itu
+		-- menyala, langsung membaca `AttackMove` untuk tahu gerakan apa yang
+		-- harus diputar. Atribut direplikasi satu per satu sesuai urutan
+		-- penulisannya, jadi kalau pemicunya ditulis lebih dulu, client membaca
+		-- `AttackMove` yang BELUM sampai -- nilai dari serangan sebelumnya, atau
+		-- nil sama sekali pada serangan pertama.
+		--
+		-- Gejalanya tidak terlihat seperti kesalahan urutan. Yang terlihat
+		-- adalah animasi yang "tidak berubah": tiap serangan memutar gerakan
+		-- serangan sebelumnya, dan serangan pertama selalu jatuh ke cadangan.
+		--
+		-- Gerakan animasinya diputuskan di sini, bukan disimpulkan client dari
 		-- slot dan senjata. Client yang menyimpulkan sendiri butuh salinan
 		-- aturannya, dan salinan kedua itu yang suatu hari akan memutar ayunan
 		-- ringan untuk lompat-hantam tanpa ada yang bisa menebak kenapa.
+		character:SetAttribute("AttackSlot", slot)
 		character:SetAttribute("AttackMove", Poses.moveFor(ability.kind, slot))
+
+		local sequence = character:GetAttribute("AttackSeq")
+		character:SetAttribute("AttackSeq", if type(sequence) == "number" then sequence + 1 else 1)
 	end
 
 	Remotes.Events.AbilityState:FireClient(player, {
