@@ -853,6 +853,31 @@ empat kali panjang senjata yang terlihat mengayun. **Tidak ada satu angka di
 - **Bahan dan cahaya di harness tidak sama dengan Roblox.** Neon di sana cuma
   warna datar, jadi yang terbukti bentuk dan kontras, bukan kilaunya.
 
+### 4.aa Core diisi penuh tiap wave baru (2026-12-07)
+
+`MatchService.startNextWave` memanggil `CoreService.heal(getMaxHp())` sebelum
+musuh di-queue. Jadi kerusakan Core tidak lagi menumpuk antar wave: setiap wave
+dimulai dari 1000 HP, dan yang bisa membunuh tim cuma satu wave yang gagal
+ditahan sampai habis.
+
+**Kenapa `heal` dan bukan `reset`:** `reset` juga membersihkan flag
+`destroyed`, dan Core yang hancur berarti match sudah kalah -- memanggilnya di
+sini bisa membatalkan kekalahan yang sudah diumumkan. `heal` menolak Core yang
+hancur, jadi jalur itu tertutup tanpa pengecekan tambahan.
+
+**Yang BUKAN janji:**
+
+- **Belum diuji di game.** Yang hijau stylua, selene, dua pass type check, dan
+  358 unit test -- dan tidak satu pun dari itu menjalankan `startNextWave`.
+  `MatchService` punya dependensi Roblox, jadi dia tidak bisa masuk set Lune;
+  buktinya harus dari main langsung atau dari harness Studio.
+- **Tidak ada unit test untuk aturan ini.** Alasannya di atas, bukan karena
+  terlupa.
+- **`shop_core_repair` jadi jauh lebih lemah** -- dia menyembuhkan 15% maxHp,
+  dan sekarang gratis penuh tiap wave. Belum jadi masalah nyata karena
+  `Config.MATCH_SHOP_ITEMS_ENABLED` masih `false`; kalau shop dinyalakan lagi,
+  item itu perlu ditimbang ulang.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

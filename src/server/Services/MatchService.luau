@@ -375,6 +375,28 @@ end
 
 local function startNextWave()
 	wave += 1
+
+	-- Core diisi penuh setiap wave baru dimulai.
+	--
+	-- Kenapa `heal` dan bukan `reset`: `reset` juga membersihkan flag
+	-- `destroyed`, dan Core yang sudah hancur berarti match sudah kalah --
+	-- menghidupkannya kembali dari sini akan membatalkan kekalahan yang sudah
+	-- diumumkan. `heal` menolak Core yang hancur, jadi jalur itu tertutup
+	-- sendiri.
+	--
+	-- HUD tidak perlu diberi tahu secara khusus: `broadcast()` di ticker
+	-- mengirim `coreHp` tiap 0,2 detik, jadi bar Core ikut naik sendiri.
+	--
+	-- Jumlahnya `getMaxHp()` dan bukan selisihnya: `heal` menjepit ke maxHp,
+	-- jadi satu angka ini sudah berarti "penuh" tanpa perlu dihitung dulu --
+	-- dan tidak ada celah untuk salah hitung kalau maxHp suatu hari berubah
+	-- di tengah match.
+	--
+	-- Di wave 1 ini tidak melakukan apa-apa: `beginMatch` baru saja memanggil
+	-- `reset`. Dibiarkan tetap dipanggil supaya aturannya satu baris di satu
+	-- tempat, bukan satu baris plus satu pengecualian.
+	CoreService.heal(CoreService.getMaxHp())
+
 	EnemyService.setContext(wave, getDifficulty(), math.max(1, participantCount))
 	setState("WaveActive")
 	MatchService.onWaveStarted:Fire(wave)
