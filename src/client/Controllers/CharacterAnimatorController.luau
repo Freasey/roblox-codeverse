@@ -202,6 +202,15 @@ local function track(character: Model)
 	-- karena pemain bisa berganti senjata tanpa respawn.
 	character:GetAttributeChangedSignal("AttackSeq"):Connect(function()
 		entry.attackT = 0
+		-- `AttackMove` ditulis server bersama `AttackSeq`, dan dia yang
+		-- menentukan gerakan: satu nama per kemampuan, bukan satu per jenis
+		-- senjata. `WeaponKind` masih jadi cadangan untuk karakter yang sudah
+		-- hidup sebelum server menulis atribut baru itu pertama kali.
+		local move = character:GetAttribute("AttackMove")
+		if type(move) == "string" then
+			entry.attackKind = move
+			return
+		end
 		local kind = character:GetAttribute("WeaponKind")
 		entry.attackKind = if type(kind) == "string" then kind else "melee"
 	end)

@@ -948,6 +948,46 @@ sekarang menulis warn dengan nama pemainnya. Selama pesan itu tidak pernah
 muncul di Output, berarti cacat nomor 2 yang jadi penyebabnya dan tidak ada
 yang menghapus model apa pun. Kalau muncul, pesannya yang menunjukkan kapan.
 
+### 4.ae Animasi per kemampuan masuk game (2026-12-07)
+
+Sebelumnya game cuma punya DUA gerakan serangan, "melee" dan "ranged",
+dipilih dari jenis senjata. Sejak tiap bentuk punya empat kemampuan, itu
+berarti lompat-hantam palu, putaran rod, dorongan perisai, dan pukulan biasa
+semuanya memakai ayunan tangan yang sama.
+
+Sekarang ada delapan gerakan di `Poses.luau`, dipilih dari `kind` milik
+kemampuan: `arc_light`, `arc_heavy`, `leap`, `spin`, `push`, `throw`,
+`support`, `shoot`. `bounce` memakai gerakan lempar yang sama -- yang
+membedakan keduanya terjadi sesudah benda lepas dari tangan.
+
+**Rantainya:** `CombatService` menulis atribut `AttackMove` bersama
+`AttackSeq`, isinya `Poses.moveFor(ability.kind, slot)`. `CharacterAnimator-
+Controller` membacanya; `WeaponKind` tinggal jadi cadangan untuk karakter yang
+sudah hidup sebelum server menulis atribut itu pertama kali. Server yang
+memutuskan, bukan client yang menyimpulkan: salinan kedua aturan itu yang
+suatu hari akan memutar ayunan ringan untuk lompat-hantam.
+
+**Yang ditemukan tes, bukan mata:** ayunan ringan 0,36 detik lebih panjang
+dari cooldown Debug Rod yang 0,30 -- tiap pukulan rod akan dipotong sebelum
+sampai ke hentakannya. Sekarang 0,28, dan ada tes yang membandingkan durasi
+tiap gerakan dengan cooldown kemampuan yang memakainya.
+
+`tests/Poses.spec.luau` baru, 10 kasus: kelengkapan, batas angka, pose parsial
+(gerakan tangan tidak boleh mengunci kaki, kalau tidak langkah kaki berhenti
+tiap kali pemain menyerang), dan Root yang wajib kembali ke nol.
+
+**Yang BUKAN janji:**
+
+- **Belum dilihat di Roblox satu kali pun.** Yang hijau stylua, selene, dua
+  pass type check, dan 368 unit test. Tidak satu pun dari itu menggambar.
+- **Ini bukan port dari harness.** Harness punya rig sendiri (rootPos, squat,
+  hip, chest, aim, wrist) dengan sistem keyframe sendiri; game menggerakkan
+  Motor6D R15. Yang diambil dari sana bentuk dan ketukannya, bukan angkanya.
+- **Peredam di controller melembutkan ketukan.** Hentakan yang tajam di angka
+  akan terlihat lebih landai di layar.
+- **Lompat-hantam dan dorong menulis kaki,** jadi keduanya menimpa langkah
+  kaki selama gerakan berjalan. Disengaja: tenaganya memang dari kaki.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

@@ -30,6 +30,7 @@ local Abilities = require(Shared.Modules.Abilities)
 local Balance = require(Shared.Modules.Balance)
 local CombatEffects = require(Shared.Modules.CombatEffects)
 local HitTest = require(Shared.Modules.HitTest)
+local Poses = require(Shared.Modules.Poses)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
 
@@ -624,6 +625,11 @@ local function onUse(player: Player, rawSlot: unknown, rawDirection: unknown, ra
 		local sequence = character:GetAttribute("AttackSeq")
 		character:SetAttribute("AttackSeq", if type(sequence) == "number" then sequence + 1 else 1)
 		character:SetAttribute("AttackSlot", slot)
+		-- Gerakan animasinya diputuskan DI SINI, bukan disimpulkan client dari
+		-- slot dan senjata. Client yang menyimpulkan sendiri butuh salinan
+		-- aturannya, dan salinan kedua itu yang suatu hari akan memutar ayunan
+		-- ringan untuk lompat-hantam tanpa ada yang bisa menebak kenapa.
+		character:SetAttribute("AttackMove", Poses.moveFor(ability.kind, slot))
 	end
 
 	Remotes.Events.AbilityState:FireClient(player, {

@@ -1,0 +1,257 @@
+-- Poses.spec.luau — gerakan serangan, satu per kemampuan.
+--
+-- Kenapa modul pose layak dites sama sekali, padahal hasilnya "cuma" angka
+-- yang jadi gerakan: tidak ada satu pun kegagalan di sini yang muncul sebagai
+-- error. Gerakan yang membeku di tengah, lengan yang tertinggal terentang
+-- setelah klip habis, atau kemampuan yang tidak punya gerakan sendiri semuanya
+-- berakhir sebagai "animasinya kok aneh" yang tidak bisa dilacak siapa pun ke
+-- satu baris.
+--
+-- Yang TIDAK bisa dites di sini: apakah gerakannya enak dilihat. Itu mata
+-- manusia, dan tempatnya harness pratinjau atau game. Yang dites di sini
+-- struktur: setiap kemampuan punya gerakan, setiap gerakan punya durasi,
+-- angkanya terbatas, dan sendinya dikenal.
+
+local Abilities = require("../src/shared/Modules/Abilities")
+local FormRules = require("../src/shared/Modules/FormRules")
+local Poses = require("../src/shared/Modules/Poses")
+
+local cases = {}
+
+-- Keempat bentuk yang benar-benar bisa dipegang pemain: yang awal, plus satu
+-- per stat. Dibangun dari `FormRules.FORM_OF` dan bukan diketik, supaya bentuk
+-- kelima yang ditambahkan nanti ikut tertangkap tanpa ada yang perlu ingat
+-- memperbarui berkas ini.
+local function shippedWeapons(): { string }
+	local ids = { "weapon_starter" }
+	for _, stat in FormRules.STATS do
+		table.insert(ids, FormRules.FORM_OF[stat])
+	end
+	return ids
+end
+
+local function jointSet(): { [string]: boolean }
+	local set: { [string]: boolean } = {}
+	for _, name in Poses.JOINTS do
+		set[name] = true
+	end
+	return set
+end
+
+-- --------------------------------------------------------------------------
+-- Kelengkapan
+-- --------------------------------------------------------------------------
+
+table.insert(cases, {
+	name = "tiap gerakan punya durasi yang masuk akal",
+	run = function()
+		for _, move in Poses.MOVES do
+			local seconds = Poses.ATTACK_DURATION[move]
+			assert(seconds ~= nil, string.format("gerakan '%s' tanpa durasi", move))
+			assert(
+				seconds > 0.05 and seconds < 2,
+				string.format("durasi '%s' di luar akal: %s", move, tostring(seconds))
+			)
+		end
+	end,
+})
+
+table.insert(cases, {
+	name = "tiap kemampuan yang di-ship punya gerakan sendiri",
+	run = function()
+		for _, weaponId in shippedWeapons() do
+			for _, slot in Abilities.SLOTS do
+				local ability = Abilities.get(weaponId, slot)
+				assert(ability ~= nil, string.format("%s tidak punya slot %s", weaponId, slot))
+				local move = Poses.moveFor((ability :: any).kind, slot)
+				assert(
+					Poses.ATTACK_DURATION[move] ~= nil,
+					string.format("%s/%s jatuh ke gerakan tak dikenal '%s'", weaponId, slot, move)
+				)
+			end
+		end
+	end,
+})
+
+-- Ini invariant yang ditulis sebagai komentar di Poses.luau, dan komentar
+-- tidak menjaga apa pun. Gerakan yang lebih panjang dari cooldown akan
+-- dipotong oleh serangan berikutnya setiap kali pemain menekan secepat yang
+-- diizinkan -- dan yang terlihat bukan "terpotong", melainkan gerakan yang
+-- tidak pernah sampai ke pukulannya.
+table.insert(cases, {
+	name = "durasi gerakan tidak pernah melebihi cooldown kemampuannya",
+	run = function()
+		for _, weaponId in shippedWeapons() do
+			for _, slot in Abilities.SLOTS do
+				local ability = Abilities.get(weaponId, slot) :: any
+				local move = Poses.moveFor(ability.kind, slot)
+				local seconds = Poses.attackDuration(move)
+				assert(
+					seconds <= ability.cooldown,
+					string.format(
+						"%s/%s: gerakan %.2f dtk lebih panjang dari cooldown %.2f dtk",
+						weaponId,
+						slot,
+						seconds,
+						ability.cooldown
+					)
+				)
+			end
+		end
+	end,
+})
+
+-- --------------------------------------------------------------------------
+-- Bentuk keluaran
+-- --------------------------------------------------------------------------
+
+table.insert(cases, {
+	name = "tiap gerakan menghasilkan angka terbatas di sendi yang dikenal",
+	run = function()
+		local known = jointSet()
+		for _, move in Poses.MOVES do
+			for step = 0, 40 do
+				local t = step / 40
+				local pose = Poses.attack(move, t)
+				local count = 0
+				for name, value in pose do
+					count += 1
+					assert(known[name], string.format("'%s' memakai sendi asing: %s", move, name))
+					assert(#value == 6, string.format("'%s' sendi %s bukan 6 angka", move, name))
+					for index, number in value do
+						assert(
+							number == number and number ~= math.huge and number ~= -math.huge,
+							string.format(
+								"'%s' sendi %s angka %d tidak terbatas",
+								move,
+								name,
+								index
+							)
+						)
+						local limit = if index <= 3 then 7 else 4
+						assert(
+							math.abs(number) <= limit,
+							string.format(
+								"'%s' sendi %s angka %d di luar batas: %.2f",
+								move,
+								name,
+								index,
+								number
+							)
+						)
+					end
+				end
+				assert(count > 0, string.format("'%s' tidak menggerakkan apa pun", move))
+			end
+		end
+	end,
+})
+
+-- Pose parsial itu syarat, bukan kebetulan: controller menimpakan serangan DI
+-- ATAS pose jalan/lari, dan gerakan yang menyebut ketiga belas sendi akan
+-- menghentikan langkah kaki setiap kali pemain menyerang.
+table.insert(cases, {
+	name = "gerakan tangan tidak ikut mengunci kaki",
+	run = function()
+		for _, move in { "arc_light", "arc_heavy", "throw", "support", "shoot", "spin" } do
+			local pose = Poses.attack(move, 0.5)
+			assert(
+				pose.LeftKnee == nil and pose.RightKnee == nil,
+				string.format("'%s' ikut menulis lutut", move)
+			)
+		end
+	end,
+})
+
+-- Lompat dan dorong justru HARUS memakai kaki: tenaganya memang dari sana.
+table.insert(cases, {
+	name = "lompat dan dorong memakai kaki",
+	run = function()
+		for _, move in { "leap", "push" } do
+			local pose = Poses.attack(move, 0.3)
+			assert(pose.LeftKnee ~= nil, string.format("'%s' tidak memakai lutut", move))
+			assert(pose.Root ~= nil, string.format("'%s' tidak memakai Root", move))
+		end
+	end,
+})
+
+-- --------------------------------------------------------------------------
+-- Awal dan akhir
+-- --------------------------------------------------------------------------
+
+table.insert(cases, {
+	name = "tiap gerakan mulai dari diam",
+	run = function()
+		for _, move in Poses.MOVES do
+			local pose = Poses.attack(move, 0)
+			for name, value in pose do
+				for index = 1, 3 do
+					assert(
+						math.abs(value[index]) < 1.6,
+						string.format(
+							"'%s' sudah bersudut besar di t=0: %s %d = %.2f",
+							move,
+							name,
+							index,
+							value[index]
+						)
+					)
+				end
+			end
+		end
+	end,
+})
+
+-- Gerakan yang memakai Root WAJIB mengembalikannya: Root menggerakkan seluruh
+-- badan, dan sisa sudut di sana membuat karakter berdiri menyerong atau
+-- tertanam di lantai sampai peredam di controller menariknya balik.
+table.insert(cases, {
+	name = "gerakan yang memutar atau menaikkan badan mengembalikannya",
+	run = function()
+		for _, move in { "leap", "push", "spin", "support", "throw" } do
+			local pose = Poses.attack(move, 1)
+			local root = pose.Root
+			if root ~= nil then
+				-- Putaran penuh boleh berakhir di kelipatan 2*pi: itu sudut
+				-- yang sama dengan nol.
+				local turn = math.abs(root[2] % (math.pi * 2))
+				local full = math.min(turn, math.pi * 2 - turn)
+				assert(full < 0.2, string.format("'%s' berakhir terputar %.2f rad", move, full))
+				assert(
+					math.abs(root[5]) < 0.12,
+					string.format("'%s' berakhir %.2f stud dari lantai", move, root[5])
+				)
+			end
+		end
+	end,
+})
+
+table.insert(cases, {
+	name = "t di luar 0..1 dijepit, bukan diteruskan",
+	run = function()
+		for _, move in Poses.MOVES do
+			local before = Poses.attack(move, -5)
+			local atZero = Poses.attack(move, 0)
+			for name, value in atZero do
+				for index = 1, 6 do
+					assert(
+						math.abs(before[name][index] - value[index]) < 1e-9,
+						string.format("'%s' tidak menjepit t negatif", move)
+					)
+				end
+			end
+		end
+	end,
+})
+
+table.insert(cases, {
+	name = "nama lama masih diterima",
+	run = function()
+		assert(Poses.attackDuration("ranged") == Poses.ATTACK_DURATION.shoot)
+		assert(Poses.attackDuration("melee") == Poses.ATTACK_DURATION.arc_light)
+		assert(Poses.attackDuration("entah apa") == Poses.ATTACK_DURATION.arc_light)
+		assert(next(Poses.attack("melee", 0.5)) ~= nil)
+	end,
+})
+
+return cases
