@@ -895,6 +895,33 @@ melepas kursor untuk panel pilihan stat (`FormController`). Panel apa pun yang
 ditambahkan ke arena nanti akan mengalami hal yang sama kalau lupa didaftarkan
 di sana. `ResultController` dan `InfoCardController` belum diperiksa untuk ini.
 
+### 4.ac Audit UI arena terhadap kunci bahu (2026-12-07)
+
+Setelah panel panduan dihapus, seluruh UI arena diperiksa: mana yang punya
+tombol, dan mana yang jadi tidak bisa dipakai karena kursor dipaku di tengah
+layar.
+
+| UI | Punya tombol? | Terkunci? |
+|---|---|---|
+| `FormController` (pilihan stat) | ya, 3 kartu | tidak -- terdaftar di `uiWantsMouse()` |
+| `InfoCardController` (kartu boss) | ya, "Tutup" | **ya** -- sudah diperbaiki, lihat bawah |
+| `StanceController` (LARI/JONGKOK/DASH) | ya, 3 tombol | tidak -- hanya dibuat di perangkat sentuh tanpa keyboard |
+| `ResultController` (layar hasil) | tidak | tidak -- menutup sendiri |
+| `HudController`, `AbilityBarController`, `TutorialController` | tidak | tidak |
+
+**Yang diperbaiki:** kartu info boss sekarang bisa ditutup dengan tombol **E**,
+dan labelnya berbunyi "Tutup  (E)". Sebelumnya kartu itu menahan layar 18 detik
+penuh tanpa bisa dilewati -- tepat saat pecahan boss masih berjalan ke Core.
+
+**Kenapa E dan bukan melepas kursor:** melepas kursor akan mematikan bidikan
+selama 18 detik di tengah pertarungan. Kartu itu cuma perlu satu perintah
+"tutup", bukan kursor. Ketiga jalan tutup (tombol, E, auto-hide) sekarang lewat
+satu fungsi `hide()`, supaya `hideToken` tidak pernah lupa dinaikkan -- token
+yang tertinggal akan membuat auto-hide lama menutup kartu berikutnya.
+
+**Yang BUKAN janji:** belum diuji di game. Bukti butuh boss dikalahkan dulu,
+dan itu wave 5 ke atas.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

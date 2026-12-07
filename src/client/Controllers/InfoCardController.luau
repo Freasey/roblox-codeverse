@@ -7,13 +7,25 @@
 -- data statis yang identik di dua sisi — mengirim seluruh paragrafnya lewat
 -- remote cuma menambah trafik tanpa menambah informasi.
 --
--- Kartunya punya tombol tutup DAN hilang sendiri setelah beberapa detik. Dua
--- cara, karena kartu ini muncul tepat setelah boss mati — saat itu bisa masih
--- ada musuh pecahan yang berjalan ke Core, dan pemain yang ingin terus
--- bertarung tidak boleh dipaksa membaca dulu.
+-- Kartunya punya tombol tutup, tombol keyboard E, DAN hilang sendiri setelah
+-- beberapa detik. Tiga cara, karena kartu ini muncul tepat setelah boss mati —
+-- saat itu bisa masih ada musuh pecahan yang berjalan ke Core, dan pemain yang
+-- ingin terus bertarung tidak boleh dipaksa membaca dulu.
+--
+-- KENAPA ADA TOMBOL KEYBOARD, PADAHAL SUDAH ADA TOMBOL DI LAYAR
+--
+-- Sejak kunci bahu masuk, kursor dipaku di tengah layar sepanjang match, jadi
+-- tombol "Tutup" tidak bisa diklik oleh pemain PC. Tanpa E, kartu ini menahan
+-- layar selama 18 detik penuh tanpa bisa dilewati — persis kebalikan dari yang
+-- ditulis di atas.
+--
+-- Yang TIDAK dilakukan: melepas kursor selama kartu terbuka. Itu akan
+-- mematikan bidikan selama 18 detik di saat pecahan boss masih berjalan ke
+-- Core. Kartu ini perlu satu perintah "tutup", bukan kursor.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Bosses = require(ReplicatedStorage.Shared.Modules.Bosses)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -32,6 +44,17 @@ local bodyLabel: TextLabel? = nil
 local preventionLabel: TextLabel? = nil
 local hideToken = 0
 local started = false
+
+-- Satu jalan keluar untuk ketiga cara menutup, supaya `hideToken` tidak pernah
+-- lupa dinaikkan di salah satunya: token yang tertinggal membuat auto-hide
+-- lama menutup kartu BERIKUTNYA.
+local function hide()
+	local frame = panel
+	hideToken += 1
+	if frame ~= nil then
+		frame.Visible = false
+	end
+end
 
 local function build()
 	if gui ~= nil then
@@ -74,12 +97,18 @@ local function build()
 	prevention.TextSize = 14
 	prevention.TextColor3 = UiKit.COLOR_GOOD
 
-	local close =
-		UiKit.button(frame, "Close", UDim2.fromOffset(20, 298), UDim2.fromOffset(420, 28), "Tutup")
-	close.Activated:Connect(function()
-		hideToken += 1
-		frame.Visible = false
-	end)
+	-- Tombolnya tetap ada walau pemain PC tidak bisa mengkliknya: di layar
+	-- sentuh tidak ada kunci bahu dan tidak ada tombol E, jadi di sana justru
+	-- ini satu-satunya jalan. Labelnya menyebut E supaya pemain PC tahu
+	-- tombolnya ada tanpa harus mencoba mengklik lebih dulu.
+	local close = UiKit.button(
+		frame,
+		"Close",
+		UDim2.fromOffset(20, 298),
+		UDim2.fromOffset(420, 28),
+		"Tutup  (E)"
+	)
+	close.Activated:Connect(hide)
 
 	screen.Parent = localPlayer:WaitForChild("PlayerGui")
 
@@ -138,6 +167,17 @@ function InfoCardController.start()
 	started = true
 
 	build()
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if processed or input.KeyCode ~= Enum.KeyCode.E then
+			return
+		end
+		local frame = panel
+		if frame == nil or not frame.Visible then
+			return
+		end
+		hide()
+	end)
 
 	Remotes.Events.ShowInfoCard.OnClientEvent:Connect(function(bossId: unknown)
 		if type(bossId) ~= "string" then
