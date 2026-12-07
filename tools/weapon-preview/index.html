@@ -294,7 +294,7 @@ function poseIdle(u, R) {
 //
 // SATU FUNGSI UNTUK SEMUA SERANGAN RINGAN SUDAH DIBUANG. Keempat senjata ini
 // bentuknya tidak mirip satu sama lain, jadi tidak ada alasan ayunannya mirip:
-//   Patch Wrench   sentakan pendek dari siku  (kerucut 70 derajat, 1 sasaran)
+//   Patch Wrench   pukulan atas ke bawah     (kerucut 70 derajat, 1 sasaran)
 //   Hotfix Hammer  tebasan diagonal dua tangan (kerucut 72 derajat, 3 sasaran)
 //   Debug Rod      TUSUKAN lurus, bukan ayunan (kerucut 60 derajat, 1 sasaran)
 //   Firewall Shield benturan bahu di balik perisai (kerucut 78 derajat, 2)
@@ -351,37 +351,65 @@ function poseArc(u, big, R) {
   return p;
 }
 
-// Patch Wrench, "Pukul". Kunci pas 3 stud dengan cooldown setengah detik:
-// yang masuk akal bukan ayunan badan, tapi sentakan dari siku — badan hampir
-// tidak ikut, dan itu justru yang membedakan dia dari tiga senjata lain.
-// Sepertiga gerakannya habis di pemulihan supaya pukulan beruntun terbaca
-// sebagai beberapa pukulan, bukan satu getaran panjang.
+// Patch Wrench, "Pukul". Pukulan paling biasa yang ada: kunci pas diangkat
+// ke atas kepala lalu dijatuhkan lurus ke bawah, seperti orang memukul paku.
+// Itu juga yang paling masuk akal untuk benda 3 stud dengan massa menumpuk di
+// ujung -- kunci pas dipakai seperti martil, bukan seperti pedang.
+//
+// Versi sebelumnya sentakan dari siku ke samping, dan itu salah dua kali:
+// gerakan menyamping membuang bantuan gravitasi, dan dari jauh dia terbaca
+// sebagai orang mengibaskan tangan, bukan memukul.
+//
+// Yang menahannya supaya tidak terbaca kaku bukan kurva senjatanya tapi
+// URUTAN sendinya: pinggul lebih dulu, dada menyusul, bahu terakhir, dan siku
+// menghentak lurus tepat di titik kontak. Sudut terbawahnya bukan pilihan
+// selera -- dia batas yang diukur calibrateFloor, dan ditahan di sana sekejap
+// supaya pukulannya terbaca mendarat pada sesuatu yang padat.
 function poseFlick(u, R) {
   const p = pose();
-  const w = 0.17, ts = 0.27, e = 0.33;
+  const w = 0.3, ts = 0.42, e = 0.5;
   const st = seg(u, e, 1);
-  p.hip = [0, track(u, [[0, 2], [w, 11], [ts, -13, easeIn], [e + 0.08, -16],
-                        [1, 0, easeOut]]), 0];
-  p.chest = [track(u, [[0, 2], [w, -4], [ts, 8, easeIn], [1, 2, easeOut]]),
-             track(u, [[0, 3], [w, 19], [ts, -22, easeIn], [e + 0.08, -28],
-                       [1, 0, easeOut]]) + wobble(st, 3.4, 7) * 3, 0];
-  p.head = [0, track(u, [[0, 0], [w, -7], [ts - 0.04, 11], [1, 0, easeOut]])];
-  p.squat = track(u, [[0, 0.05], [w, 0.11], [ts, 0.04, easeIn], [e + 0.1, 0.09],
-                      [1, 0.05, easeOut]]);
-  p.rootPos = [0, 0, track(u, [[0, 0], [w, 0.1], [ts, -0.2, easeIn], [1, 0, easeOut]])];
+  // BADAN SENGAJA DIAM. Pinggul, dada, kepala, lutut, dan langkah kaki
+  // dilepas semua atas permintaan: yang bergerak cuma lengan kanan. Yang
+  // tersisa pada badan tinggal napas (breathe) dan getaran benturan (shake),
+  // dan dua-duanya tidak ikut mengayun bersama pukulannya.
+  //
+  // Harga yang dibayar, supaya tercatat dan bukan ditemukan belakangan:
+  // tenaga pukulan pada manusia datang dari kaki dan pinggul, bukan dari
+  // bahu. Begitu badannya dikunci, satu-satunya yang menyisakan rasa berat
+  // adalah kecepatan lengannya sendiri. Nilai lamanya masih ada di git kalau
+  // mau dibandingkan: pinggul 14 derajat, dada 23, lutut 0.16, langkah 0.18
+  // stud.
+  p.hip = [0, 0, 0];
+  p.chest = [wobble(st, 2.4, 6) * 1.5, 0, 0];
+  p.head = [0, 0];
+  p.squat = 0.05;
+  p.rootPos = [0, 0, 0];
   setAim(p, R,
-    track(u, [[0, R.pitch], [w, 18], [ts, -6, easeIn], [e + 0.08, -12],
-              [1, R.pitch, easeOut]]),
-    // Sikunya yang jadi pegas: terlipat 86 derajat lalu lurus dalam 0.1 klip.
-    track(u, [[0, R.bend], [w, 86], [ts, 10, easeIn], [e + 0.12, 34],
-              [1, R.bend, easeOutBack]]),
-    track(u, [[0, R.yaw], [w, 34], [ts, -40, easeIn], [e + 0.08, -52],
-              [1, R.yaw, easeOut]]), 0);
+    // Diangkat ke 92 derajat -- hampir tegak di atas kepala -- lalu jatuh ke
+    // batas bawah yang diukur. Perjalanannya lebih dari 100 derajat, dan
+    // seluruhnya di bidang tegak.
+    track(u, [[0, R.pitch], [w * 0.45, 52], [w, 92], [ts, R.minPitch, easeIn],
+              [e + 0.1, R.minPitch + 4], [1, R.pitch, easeOut]]),
+    // Siku jadi pegasnya: terlipat 96 derajat waktu kunci pas diangkat ke
+    // belakang kepala, lurus lagi dalam 0.12 klip.
+    track(u, [[0, R.bend], [w * 0.5, 62], [w, 96], [ts, 8, easeIn],
+              [e + 0.14, 30], [1, R.bend, easeOutBack]]),
+    // Yaw-nya hampir nol, dan itu intinya: ini pukulan atas-bawah, bukan
+    // tebasan menyilang. Sisa 10 derajat ke dalam bukan hiasan -- lengan
+    // kanan tumbuh di sisi kanan badan, jadi pukulan yang betul-betul lurus
+    // jatuh di luar garis tengah pemainnya sendiri.
+    track(u, [[0, R.yaw], [w, 10], [ts, -8, easeIn], [e + 0.08, -12],
+              [1, R.yaw, easeOut]]),
+    track(u, [[0, 0], [w, 4], [ts, -5], [1, 0, easeOut]]));
   p.area = areaBeat(u, w, ts, e);
   p.beat = [w, ts, e];
-  addWrist(p, track(u, [[0, 0], [w + 0.03, -30], [ts + 0.03, 26], [1, 0, easeOut]]), 0, 0);
-  breathe(p, u, 0.7);
-  counterArm(p, 0.8);
+  // Pergelangan tertinggal di tarikan lalu mendahului di hentakan: itu yang
+  // membuat kepala kunci pasnya terbaca punya berat sendiri.
+  addWrist(p, track(u, [[0, 0], [w + 0.04, -24], [ts + 0.03, 18], [1, 0, easeOut]]), 0, 0);
+  p.shake = u >= ts ? Math.exp(-seg(u, ts, 1) * 24) : 0;
+  breathe(p, u, 0.5);
+  counterArm(p, 0.3);
   return p;
 }
 
@@ -752,7 +780,7 @@ function poseSupport(u, R) {
 // bawah diambil dari cooldown: cooldown itu jeda SESUDAH gerakan selesai,
 // bukan lama geraknya.
 const CLIP_SECONDS = {
-  wrench_light: 0.8, hammer_light: 1.5, rod_light: 0.62, shield_light: 0.95,
+  wrench_light: 0.9, hammer_light: 1.5, rod_light: 0.62, shield_light: 0.95,
   wrench_heavy: 1.7, hammer_leap: 2.1, rod_spin: 1.9, shield_push: 1.5,
   hammer_spin: 2.0, wrench_throw: 1.9, rod_throw: 1.8, shield_throw: 1.9
 };
