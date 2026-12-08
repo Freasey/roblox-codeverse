@@ -58,6 +58,31 @@ table.insert(cases, {
 	end,
 })
 
+-- Kutipan dipakai layar Evolusi untuk bentuk yang belum pernah dipegang, jadi
+-- dia menggantikan satu-satunya petunjuk yang pemain punya. Dua bentuk dengan
+-- kutipan yang sama berarti dua kartu yang membocorkan bentuk yang sama, dan
+-- satu angka di dalamnya akan basi pada hari `FormRules` diubah -- persisnya
+-- alasan petunjuk berangka ditinggalkan.
+table.insert(cases, {
+	name = "kutipan tiap bentuk unik dan tanpa angka",
+	run = function()
+		local seen: { [string]: string } = {}
+		for _, weaponId in shippedWeapons() do
+			local entry = WeaponLore.get(weaponId) :: any
+			local owner = seen[entry.quote]
+			assert(
+				owner == nil,
+				string.format("%s: kutipan sama dengan %s", weaponId, tostring(owner))
+			)
+			seen[entry.quote] = weaponId
+			assert(
+				string.find(entry.quote, "%d") == nil,
+				string.format("%s: kutipan memuat angka", weaponId)
+			)
+		end
+	end,
+})
+
 table.insert(cases, {
 	name = "senjata yang tidak dikenal tidak mengarang teks",
 	run = function()

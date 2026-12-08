@@ -1049,10 +1049,22 @@ membangun ulang model dari `WeaponVisuals` lalu menghitamkan tiap Part dan
 meredupkan cahaya viewport (tanpa itu, bahan Neon tetap menyala dan
 bayangannya bocor). Namanya ikut disembunyikan jadi "? ? ?".
 
-**Petunjuknya dihitung, bukan diketik:** "Pilih Damage 3 kali dari 5 pilihan
-yang kamu dapat sepanjang match, sebelum wave 5" seluruhnya dibangun dari
-`FormRules.MAX_PER_STAT`, `PICKS_TOTAL`, dan `FORM_WAVE`. Petunjuk yang
-diketik tangan akan berbohong diam-diam pada hari angkanya diubah.
+**Petunjuknya kutipan, bukan instruksi.** Versi pertama menghitung kalimatnya
+dari `FormRules`: "Pilih Damage 3 kali dari 5 pilihan yang kamu dapat sepanjang
+match, sebelum wave 5" -- betul secara teknis, dan salah secara rasa. Yang
+terbaca jadi daftar langkah, dan bentuk yang tadinya menunggu dibuka berubah
+jadi tugas yang tinggal dikerjakan. Sekarang kartu yang terkunci menampilkan
+`WeaponLore[...].quote`, kutipan yang menyebut *watak* stat pembukanya
+(memukul lebih keras, lebih cepat dari bug-nya, masih berdiri waktu yang lain
+kehabisan cara) tanpa satu angka pun. Tidak ada yang bisa basi karena tidak ada
+yang disalin dari `FormRules`. Kartu yang sudah terbuka menampilkan istilah
+IT-nya, bukan kutipannya -- yang sudah dipegang tidak perlu digoda lagi.
+Subjudul modalnya ikut dilunakkan: dia menyebut bahwa pilihan pemain yang
+memutuskan, tanpa menyebut berapa kali atau di wave berapa.
+
+Satu tes menjaganya di `WeaponLore.spec`: kutipan tiap bentuk harus unik (dua
+yang sama berarti dua kartu membocorkan bentuk yang sama) dan tidak boleh
+memuat angka -- persisnya hal yang tadi ditinggalkan.
 
 **Data baru:** `PlayerData.formsUsed: { [string]: boolean }`, default `{}` di
 `Config.DEFAULT_DATA` -- itu sudah cukup untuk migrasi, karena

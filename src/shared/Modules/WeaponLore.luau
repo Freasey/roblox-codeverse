@@ -19,6 +19,14 @@
 local WeaponLore = {}
 
 export type Entry = {
+	-- Kutipan yang dipakai layar Evolusi untuk bentuk yang belum pernah
+	-- dipegang. Bukan petunjuk langkah demi langkah: dia menyebut WATAK stat
+	-- yang membukanya, bukan berapa kali harus dipilih.
+	--
+	-- Sengaja tanpa angka. Petunjuk berangka harus dihitung dari `FormRules`
+	-- supaya tidak basi, dan yang dihitung selalu berbunyi seperti instruksi
+	-- -- yang justru menghapus seluruh rasa penasarannya.
+	quote: string,
 	-- Istilah IT-nya, bukan nama senjatanya. Nama senjata datang dari
 	-- `Abilities.nameOf`, dan menulisnya dua kali berarti suatu hari keduanya
 	-- berbeda.
@@ -30,6 +38,7 @@ export type Entry = {
 
 local ENTRIES: { [string]: Entry } = {
 	weapon_starter = {
+		quote = '"Yang paling sering menyelamatkan bukan yang paling hebat. Cuma yang paling rajin."',
 		term = "Patch — tambalan kode",
 		real = "Patch adalah potongan kode yang ditempelkan ke perangkat lunak "
 			.. "yang sudah berjalan, untuk menutup celah keamanan atau memperbaiki "
@@ -47,6 +56,7 @@ local ENTRIES: { [string]: Entry } = {
 	},
 
 	weapon_hammer = {
+		quote = '"Tidak semua hal perlu dimengerti dulu. Sebagian cuma perlu dipukul lebih keras, sekarang juga."',
 		term = "Hotfix — perbaikan darurat",
 		real = "Hotfix adalah perbaikan yang dikirim DI LUAR jadwal rilis, "
 			.. "biasanya untuk satu masalah yang sedang merusak sesuatu saat itu "
@@ -62,6 +72,7 @@ local ENTRIES: { [string]: Entry } = {
 	},
 
 	weapon_rod = {
+		quote = '"Bug tidak pernah lari. Yang lari waktunya — jadi aku yang harus lebih cepat dari dia."',
 		term = "Debugging — menelusuri cacat",
 		real = "Debugging adalah mencari SEBAB sebuah program berperilaku salah, "
 			.. "bukan menutupi gejalanya. Alatnya tiga: breakpoint untuk membekukan "
@@ -79,6 +90,7 @@ local ENTRIES: { [string]: Entry } = {
 	},
 
 	weapon_shield = {
+		quote = '"Aku tidak perlu menang. Aku cuma perlu masih berdiri waktu mereka kehabisan cara."',
 		term = "Firewall — penyaring lalu lintas",
 		real = "Firewall memeriksa tiap paket data yang masuk dan keluar jaringan, "
 			.. "lalu memutuskan lolos atau ditolak berdasarkan aturan: datang dari "
@@ -112,6 +124,9 @@ function WeaponLore.validate(): (boolean, string?)
 	for id, entry in ENTRIES do
 		if entry.term == "" then
 			return false, string.format("%s: istilah kosong", id)
+		end
+		if #entry.quote < 30 or #entry.quote > 180 then
+			return false, string.format("%s: kutipan %d karakter", id, #entry.quote)
 		end
 		for field, text in
 			{ real = entry.real, solution = entry.solution, fact = entry.fact } :: { [string]: string }

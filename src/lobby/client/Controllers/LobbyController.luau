@@ -539,12 +539,17 @@ end
 -- Yang belum pernah dipegang digambar sebagai bayangan hitam, bukan
 -- disembunyikan. Tempat kosong tidak mengundang siapa pun; siluet mengundang.
 --
--- PETUNJUKNYA DIHITUNG, BUKAN DIKETIK.
+-- PETUNJUKNYA KUTIPAN, BUKAN INSTRUKSI.
 --
--- Teks "pilih Damage 3 kali dari 5 pilihan sebelum wave 5" seluruhnya
--- dibangun dari angka di `FormRules`. Petunjuk yang diketik tangan akan
--- berbohong diam-diam pada hari seseorang mengubah `MAX_PER_STAT` -- dan
--- petunjuk yang salah lebih buruk daripada tidak ada petunjuk.
+-- Versi pertama menulis "pilih Damage 3 kali dari 5 pilihan sebelum wave 5",
+-- dihitung dari `FormRules` supaya angkanya tidak pernah basi. Betul secara
+-- teknis dan salah secara rasa: yang terbaca jadi daftar langkah, dan bentuk
+-- yang tadinya menunggu dibuka berubah jadi tugas yang tinggal dikerjakan.
+--
+-- Sekarang yang muncul kutipan dari `WeaponLore`. Dia menyebut WATAK stat
+-- yang membukanya -- memukul lebih keras, bergerak lebih cepat, masih berdiri
+-- -- tanpa satu angka pun. Tidak ada yang bisa basi karena tidak ada yang
+-- disalin dari mana pun.
 
 local EVO_WIDTH = 640
 local EVO_PAD = 28
@@ -554,22 +559,6 @@ local EVO_CARD_GAP = 22
 local EVO_CARDS_TOP = 96
 local EVO_CLOSE_HEIGHT = 44
 local EVO_HEIGHT = EVO_CARDS_TOP + EVO_CARD_HEIGHT + 16 + EVO_CLOSE_HEIGHT + EVO_PAD * 2
-
-local EVO_STAT_LABEL: { [string]: string } = {
-	hp = "HP",
-	speed = "Kecepatan",
-	damage = "Damage",
-}
-
-local function evoClue(stat: string): string
-	return string.format(
-		"Pilih %s %d kali dari %d pilihan yang kamu dapat sepanjang match, sebelum wave %d.",
-		EVO_STAT_LABEL[stat] or stat,
-		FormRules.MAX_PER_STAT,
-		FormRules.PICKS_TOTAL,
-		FormRules.FORM_WAVE
-	)
-end
 
 local function buildEvoCard(parent: Instance, stat: string, index: number): EvoCard
 	local formId = FormRules.FORM_OF[stat]
@@ -594,7 +583,7 @@ local function buildEvoCard(parent: Instance, stat: string, index: number): EvoC
 	name.TextSize = 16
 	name.TextXAlignment = Enum.TextXAlignment.Center
 
-	local clue = MenuKit.sub(card, "Clue", evoClue(stat))
+	local clue = MenuKit.sub(card, "Clue", "")
 	clue.Position = UDim2.fromOffset(12, 148)
 	clue.Size = UDim2.new(1, -24, 0, 70)
 	clue.TextSize = 12
@@ -618,14 +607,14 @@ local function buildEvoModal(stage: Frame)
 	title.Size = UDim2.new(1, 0, 0, 32)
 	title.TextSize = 24
 
+	-- Satu baris saja soal aturannya, dan sengaja tanpa angka. Yang perlu
+	-- diketahui pemain di sini cuma bahwa pilihannya sendiri yang menentukan;
+	-- berapa kali dan di wave berapa akan dia temukan di arena, tempat
+	-- panelnya memang menghitungkannya.
 	local sub = MenuKit.sub(
 		modal.panel,
 		"Sub",
-		string.format(
-			"Patch Wrench berubah di wave %d. Stat yang lebih dulu kamu pilih %d kali yang menentukan jadi apa.",
-			FormRules.FORM_WAVE,
-			FormRules.MAX_PER_STAT
-		)
+		"Patch Wrench tidak bertahan sampai akhir. Peningkatan yang kamu pilih berulang kali di arena yang memutuskan dia jadi apa."
 	)
 	sub.Position = UDim2.fromOffset(0, 36)
 	sub.Size = UDim2.new(1, 0, 0, 40)
@@ -655,10 +644,14 @@ local function refreshEvoCards()
 
 		WeaponViewport.setSilhouette(card.view, not unlocked)
 
+		local entry = WeaponLore.get(formId)
+
 		if unlocked then
 			card.name.Text = Abilities.nameOf(formId)
 			card.name.TextColor3 = MenuKit.TEXT
-			card.clue.Text = evoClue(stat)
+			-- Yang sudah terbuka tidak perlu digoda lagi: yang berguna
+			-- sekarang istilah IT-nya, bukan kutipannya.
+			card.clue.Text = if entry ~= nil then entry.term else ""
 			card.clue.TextColor3 = MenuKit.MUTED
 		else
 			-- Namanya ikut disembunyikan. Nama "Hotfix Hammer" di bawah sebuah
@@ -666,7 +659,7 @@ local function refreshEvoCards()
 			-- cuma bentuk yang sudah bisa ditebak dari namanya.
 			card.name.Text = "? ? ?"
 			card.name.TextColor3 = MenuKit.DIM
-			card.clue.Text = evoClue(stat)
+			card.clue.Text = if entry ~= nil then entry.quote else ""
 			card.clue.TextColor3 = MenuKit.CYAN
 		end
 	end
