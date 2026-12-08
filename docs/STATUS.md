@@ -992,7 +992,7 @@ tiap kali pemain menyerang), dan Root yang wajib kembali ke nol.
 - **Lompat-hantam dan dorong menulis kaki,** jadi keduanya menimpa langkah
   kaki selama gerakan berjalan. Disengaja: tenaganya memang dari kaki.
 
-### 4.af Tombol I: arti IT di balik senjata (2026-12-08)
+### 4.af Tombol INFO IT di loadout lobby (2026-12-08)
 
 `WeaponLore.luau` baru di Shared, berisi empat entri -- satu per bentuk --
 dengan tiga bagian: apa benda ini di dunia nyata, kenapa dia dihitung sebagai
@@ -1001,24 +1001,26 @@ Hotfix Hammer menyebut harga dari pengujian yang pendek; Debug Rod menyebut
 breakpoint dan catatan ngengat 1947; Firewall Shield menyebut aturan
 "tolak semuanya" lebih dulu.
 
-Dibuka dan ditutup dengan **I**, dengan E dan Escape sebagai jalan keluar
-kedua. Bukan tombol di layar: kunci bahu memaku kursor di tengah, jadi tombol
-yang diklik tidak bisa dipakai pemain PC -- itu yang membunuh panel panduan F1
-(4.ab). Melepas kursor selama panel terbuka juga ditolak, karena itu mematikan
-bidikan di tengah pertarungan.
+Tombolnya di pojok kanan atas panel detail loadout, membuka modal 560x460.
+**Di lobby, bukan arena**, dan itu yang diminta: di arena kunci bahu memaku
+kursor di tengah layar, jadi tombol yang diklik tidak bisa dipakai pemain PC
+sama sekali (lihat 4.ab), dan membaca tiga paragraf sambil musuh berjalan ke
+Core bukan hal yang pantas diminta. Versi pertama memakai tombol keyboard I di
+arena; itu dibuang seluruhnya, `WeaponInfoController.luau` ikut terhapus.
 
-Panel ini tidak menghentikan apa pun: tidak ada jeda, musuh terus berjalan.
-Membukanya di tengah gelombang adalah risiko yang diambil pemain sendiri.
-Petunjuk "Tekan I" duduk di atas bar kemampuan, karena tombol yang cuma
-diketahui pembuatnya sama saja dengan tombol yang tidak ada.
+Di pojok, bukan sederet dengan tombol Pakai dan Beli: keduanya aksi yang
+mengubah sesuatu, yang ini cuma membuka bacaan. Lagi pula tidak ada ruang --
+antara keterangan singkat (berakhir di 250) dan baris statistik pertama (262)
+cuma tersisa 12 piksel.
 
-`tests/WeaponLore.spec.luau` baru, 4 kasus: keempat bentuk punya teks, panjang
+`tests/WeaponLore.spec.luau`, 4 kasus: keempat bentuk punya teks, panjang
 paragraf dijaga (panelnya berukuran tetap, teks yang tumbuh cuma terpotong
 tanpa error), dan senjata tak dikenal tidak mengarang isi.
 
 **Yang BUKAN janji:** belum dilihat di Roblox. Tata letaknya dihitung dari
-angka, bukan dilihat -- kalau ada paragraf yang mepet, batas 460 karakter di
-`WeaponLore.MAX_PARAGRAPH` yang perlu diturunkan, bukan panelnya diperbesar.
+angka, bukan dilihat. Dan loadout lobby cuma menawarkan Patch Wrench, jadi
+tiga teks lainnya belum punya jalan untuk dibaca pemain sama sekali -- mereka
+menunggu tempat, entah di layar hasil match atau di panel bentuk saat wave 5.
 
 ## 5. Yang menunggu tindakan di Studio
 

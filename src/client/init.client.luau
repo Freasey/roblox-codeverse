@@ -32,7 +32,6 @@ local ResultController = require(Controllers.ResultController)
 local FormController = require(Controllers.FormController)
 local SoundVolumes = require(Common.SoundVolumes)
 local StanceController = require(Controllers.StanceController)
-local WeaponInfoController = require(Controllers.WeaponInfoController)
 local TutorialController = require(Controllers.TutorialController)
 
 local localPlayer = Players.LocalPlayer
@@ -71,7 +70,6 @@ CameraController.start()
 FxController.start()
 
 StanceController.start()
-WeaponInfoController.start()
 
 -- `LobbyController` dan `LeaderboardController` TIDAK ADA LAGI di place ini.
 -- Keduanya pindah ke place lobby bersama layarnya: panel senjata, tombol siap,

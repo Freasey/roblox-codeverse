@@ -50,6 +50,7 @@ local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local Types = require(Shared.Modules.Types)
 local Remotes = require(Shared.Remotes)
 local Weapons = require(Shared.Modules.Weapons)
+local WeaponLore = require(Shared.Modules.WeaponLore)
 
 local Common = script.Parent.Parent.Common
 local Icons = require(Common.Icons)
@@ -138,6 +139,13 @@ local started = false
 
 local cards: { [string]: WeaponCard } = {}
 local detailView: WeaponViewport.Handle? = nil
+local loreModal: MenuKit.Modal? = nil
+local loreTitle: TextLabel? = nil
+local loreTerm: TextLabel? = nil
+local loreReal: TextLabel? = nil
+local loreSolution: TextLabel? = nil
+local loreFact: TextLabel? = nil
+local loreButton: MenuKit.Button? = nil
 local detailName: TextLabel? = nil
 local detailBlurb: TextLabel? = nil
 local statDamage: StatRow? = nil
@@ -302,6 +310,14 @@ local function render()
 	note.Text = if owned
 		then "Upgrade senjata ini dilakukan di dalam match, tiap jeda wave."
 		else acquireText(viewing)
+
+	local lore = loreButton
+	if lore ~= nil then
+		-- Dimatikan, bukan disembunyikan, untuk senjata yang belum punya teks:
+		-- tombol yang hilang membuat tata letak panel berubah tiap kali pemain
+		-- memilih senjata lain. Alasan yang sama dipakai tombol aksi di atas.
+		MenuKit.setEnabled(lore, WeaponLore.has(viewing))
+	end
 end
 
 -- --------------------------------------------------------------------------
@@ -427,6 +443,110 @@ local function buildStat(parent: Instance, title: string, top: number): StatRow
 	bar.root.Position = UDim2.fromOffset(0, 24)
 
 	return { value = value, bar = bar }
+end
+
+-- --------------------------------------------------------------------------
+-- Modal "Apa ini di dunia nyata?"
+-- --------------------------------------------------------------------------
+--
+-- Nama senjata di game ini bukan hiasan: Patch, Hotfix, Debug, dan Firewall
+-- semuanya istilah yang dipakai tim IT setiap hari. Teksnya tinggal di
+-- `WeaponLore.luau` di Shared, dan yang di sini cuma wadahnya.
+--
+-- Isinya diisi SAAT DIBUKA, bukan saat dibangun: pemain bisa berganti senjata
+-- yang dilihat berkali-kali sebelum menekan tombolnya sekali.
+
+local LORE_WIDTH = 560
+local LORE_HEIGHT = 460
+local LORE_PAD = 28
+
+local function loreSection(parent: Instance, name: string, top: number, text: string)
+	local label = MenuKit.label(parent, name, text)
+	label.Position = UDim2.fromOffset(0, top)
+	label.Size = UDim2.new(1, 0, 0, 16)
+	label.TextSize = 12
+	label.TextColor3 = MenuKit.CYAN
+end
+
+local function loreBody(parent: Instance, name: string, top: number, height: number): TextLabel
+	local label = MenuKit.body(parent, name, "")
+	label.Position = UDim2.fromOffset(0, top)
+	label.Size = UDim2.new(1, 0, 0, height)
+	label.TextSize = 14
+	label.TextWrapped = true
+	label.TextYAlignment = Enum.TextYAlignment.Top
+	return label
+end
+
+local function buildLoreModal(stage: Frame)
+	if loreModal ~= nil then
+		return
+	end
+
+	local modal = MenuKit.modal(stage, "LoreModal", LORE_WIDTH, LORE_HEIGHT)
+	MenuKit.padding(modal.panel, LORE_PAD)
+	loreModal = modal
+
+	local title = MenuKit.heading(modal.panel, "Title", "")
+	title.Position = UDim2.fromOffset(0, 0)
+	title.Size = UDim2.new(1, 0, 0, 30)
+	title.TextSize = 24
+	loreTitle = title
+
+	local term = MenuKit.sub(modal.panel, "Term", "")
+	term.Position = UDim2.fromOffset(0, 32)
+	term.Size = UDim2.new(1, 0, 0, 22)
+	loreTerm = term
+
+	loreSection(modal.panel, "RealHead", 70, "DI DUNIA NYATA")
+	loreReal = loreBody(modal.panel, "Real", 90, 96)
+
+	loreSection(modal.panel, "SolutionHead", 196, "KENAPA INI SOLUSI")
+	loreSolution = loreBody(modal.panel, "Solution", 216, 96)
+
+	loreSection(modal.panel, "FactHead", 322, "SATU FAKTA")
+	local fact = loreBody(modal.panel, "Fact", 342, 56)
+	fact.TextColor3 = MenuKit.ORANGE
+	loreFact = fact
+
+	local close = MenuKit.button(modal.panel, "Close", "Tutup", "primary")
+	close.root.AnchorPoint = Vector2.new(0, 1)
+	close.root.Position = UDim2.fromScale(0, 1)
+	close.root.Size = UDim2.new(1, 0, 0, 44)
+	close.root.Activated:Connect(function()
+		modal.overlay.Visible = false
+	end)
+end
+
+local function showLore()
+	local modal = loreModal
+	local entry = WeaponLore.get(viewing)
+	local title = loreTitle
+	local term = loreTerm
+	local real = loreReal
+	local solution = loreSolution
+	local fact = loreFact
+	if
+		modal == nil
+		or entry == nil
+		or title == nil
+		or term == nil
+		or real == nil
+		or solution == nil
+		or fact == nil
+	then
+		return
+	end
+
+	local def = Weapons[viewing]
+	title.Text = if def ~= nil then def.name else viewing
+	term.Text = entry.term
+	real.Text = entry.real
+	solution.Text = entry.solution
+	fact.Text = entry.fact
+
+	modal.overlay.Visible = true
+	MenuKit.pop(modal.panel)
 end
 
 local function buildLoadout(stage: Frame)
@@ -598,6 +718,42 @@ local function buildLoadout(stage: Frame)
 		end
 	end)
 	actionButton = action
+
+	-- Tombol "Apa ini di dunia nyata?" -----------------------------------
+	--
+	-- Tempatnya di lobby, bukan di arena. Di arena kunci bahu memaku kursor di
+	-- tengah layar, jadi tombol yang diklik tidak bisa dipakai sama sekali --
+	-- dan membaca tiga paragraf sambil musuh berjalan ke Core bukan hal yang
+	-- pantas diminta dari siapa pun. Di sini pemain sedang memilih, kursornya
+	-- bebas, dan tidak ada yang mengejar.
+	--
+	-- Diletakkan di pojok panel detail dan bukan sebagai tombol ketiga di
+	-- bawah: dua tombol di bawah adalah AKSI yang mengubah sesuatu (pakai,
+	-- beli), sementara yang ini cuma membuka bacaan. Menaruhnya sederet dengan
+	-- keduanya membuat ketiganya terbaca sama beratnya.
+	--
+	-- Di pojok kanan atas, bukan sederet dengan dua tombol di bawah. Dua
+	-- alasan. Pertama, dua tombol itu AKSI yang mengubah sesuatu (pakai,
+	-- beli), sementara yang ini cuma membuka bacaan -- sederet dengan
+	-- keduanya, ketiganya terbaca sama beratnya. Kedua, tidak ada ruang
+	-- kosong lagi di kolom itu: antara keterangan singkat (berakhir di 250)
+	-- dan baris statistik pertama (mulai 262) cuma tersisa 12 piksel.
+	--
+	-- Pojok kanan atas aman karena cahaya di belakang senjata lebarnya 180
+	-- piksel dan duduk di tengah, jadi dia berhenti jauh sebelum tepi kanan.
+	local lore = MenuKit.button(detail, "Lore", "INFO IT", "ghost")
+	lore.root.AnchorPoint = Vector2.new(1, 0)
+	lore.root.Position = UDim2.fromScale(1, 0)
+	lore.root.Size = UDim2.fromOffset(74, 26)
+	lore.root.TextSize = 12
+	lore.root.Activated:Connect(function()
+		if lore.enabled then
+			showLore()
+		end
+	end)
+	loreButton = lore
+
+	buildLoreModal(stage)
 
 	MenuController.registerScreen("loadout", screen, function()
 		-- Layar dibuka pada senjata yang SEDANG DIPAKAI, bukan pada senjata
