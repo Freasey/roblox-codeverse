@@ -145,7 +145,7 @@ local loreTerm: TextLabel? = nil
 local loreReal: TextLabel? = nil
 local loreSolution: TextLabel? = nil
 local loreFact: TextLabel? = nil
-local loreButton: MenuKit.Button? = nil
+local loreButton: TextButton? = nil
 local detailName: TextLabel? = nil
 local detailBlurb: TextLabel? = nil
 local statDamage: StatRow? = nil
@@ -316,7 +316,20 @@ local function render()
 		-- Dimatikan, bukan disembunyikan, untuk senjata yang belum punya teks:
 		-- tombol yang hilang membuat tata letak panel berubah tiap kali pemain
 		-- memilih senjata lain. Alasan yang sama dipakai tombol aksi di atas.
-		MenuKit.setEnabled(lore, WeaponLore.has(viewing))
+		--
+		-- Diurus tangan dan bukan lewat `MenuKit.setEnabled`, karena fungsi itu
+		-- mengembalikan warna ke warna gayanya -- dan lencana ini justru dibuat
+		-- karena tidak ada satu pun gaya MenuKit yang cocok untuknya.
+		local has = WeaponLore.has(viewing)
+		lore.Active = has
+		lore.Selectable = has
+		lore.BackgroundTransparency = if has then 0 else 0.6
+		lore.TextTransparency = if has then 0 else 0.6
+
+		local glow = lore.Parent and lore.Parent:FindFirstChild("LoreGlow")
+		if glow ~= nil and glow:IsA("GuiObject") then
+			glow.Visible = has
+		end
 	end
 end
 
@@ -457,8 +470,20 @@ end
 -- yang dilihat berkali-kali sebelum menekan tombolnya sekali.
 
 local LORE_WIDTH = 560
-local LORE_HEIGHT = 460
+-- TINGGINYA DIHITUNG DARI ISINYA, BUKAN DIKIRA-KIRA.
+--
+-- Versi pertama memakai 460 dan itu salah dengan cara yang tidak kelihatan
+-- dari kode: padding 28 di dua sisi memakan 56 piksel, jadi ruang isi
+-- sebenarnya cuma 404 -- sementara paragraf terakhir berakhir di 404 dan
+-- tombol Tutup, yang berlabuh ke dasar, menempati 360..404. Keduanya menumpuk,
+-- dan yang terlihat adalah fakta yang terpotong separuh di belakang tombol.
+--
+-- Angka di bawah ini jumlah dari tata letaknya: paragraf terakhir berakhir di
+-- 404, tombol butuh 44 plus jarak 16, lalu padding dua sisi.
+local LORE_CONTENT_BOTTOM = 404
+local LORE_CLOSE_HEIGHT = 44
 local LORE_PAD = 28
+local LORE_HEIGHT = LORE_CONTENT_BOTTOM + 16 + LORE_CLOSE_HEIGHT + LORE_PAD * 2
 
 local function loreSection(parent: Instance, name: string, top: number, text: string)
 	local label = MenuKit.label(parent, name, text)
@@ -476,6 +501,60 @@ local function loreBody(parent: Instance, name: string, top: number, height: num
 	label.TextWrapped = true
 	label.TextYAlignment = Enum.TextYAlignment.Top
 	return label
+end
+
+-- Lencana tanda seru.
+--
+-- Dibangun tangan dan bukan lewat `MenuKit.button`, karena ketiga gaya yang
+-- disediakan MenuKit justru salah untuk tombol ini. `ghost` memakai warna
+-- kartu dengan teks redup -- itu yang dipakai versi pertama, dan hasilnya
+-- menyatu dengan latar sampai nyaris tidak terlihat. `primary` biru, warna
+-- yang sudah dipakai tombol Pakai dan seluruh menu, jadi dia hilang di antara
+-- benda lain yang biru. `outline` lebih samar lagi.
+--
+-- Jadi: bundar, oranye, satu tanda seru. Bundar karena setiap benda lain di
+-- panel ini persegi dengan sudut tumpul, dan bentuk yang berbeda tertangkap
+-- mata lebih dulu daripada warna yang berbeda. Oranye karena dia satu-satunya
+-- warna hangat di layar yang seluruhnya biru.
+local function buildLoreBadge(parent: Instance): TextButton
+	-- Cahaya di belakangnya, bukan di tombolnya. Lencana sekecil ini tanpa
+	-- cahaya terbaca sebagai titik, bukan sebagai sesuatu yang bisa ditekan.
+	local glow = MenuKit.glow(parent, "LoreGlow", MenuKit.ORANGE)
+	glow.AnchorPoint = Vector2.new(1, 0)
+	glow.Position = UDim2.new(1, 10, 0, -10)
+	glow.Size = UDim2.fromOffset(56, 56)
+
+	local badge = Instance.new("TextButton")
+	badge.Name = "Lore"
+	badge.AnchorPoint = Vector2.new(1, 0)
+	badge.Position = UDim2.fromScale(1, 0)
+	badge.Size = UDim2.fromOffset(36, 36)
+	badge.BackgroundColor3 = MenuKit.ORANGE
+	badge.BorderSizePixel = 0
+	badge.AutoButtonColor = false
+	badge.Font = Enum.Font.GothamBold
+	badge.Text = "!"
+	badge.TextSize = 22
+	badge.TextColor3 = MenuKit.DARK_TEXT
+	badge.ZIndex = 3
+	badge.Parent = parent
+
+	-- Radius setengah sisi: itu yang membuat persegi jadi lingkaran, dan
+	-- angkanya diturunkan dari ukurannya supaya keduanya tidak bisa berbeda.
+	MenuKit.corner(badge, 18)
+
+	badge.MouseEnter:Connect(function()
+		if badge.Active then
+			badge.BackgroundColor3 = Color3.fromRGB(255, 190, 110)
+		end
+	end)
+	badge.MouseLeave:Connect(function()
+		if badge.Active then
+			badge.BackgroundColor3 = MenuKit.ORANGE
+		end
+	end)
+
+	return badge
 end
 
 local function buildLoreModal(stage: Frame)
@@ -498,21 +577,23 @@ local function buildLoreModal(stage: Frame)
 	term.Size = UDim2.new(1, 0, 0, 22)
 	loreTerm = term
 
-	loreSection(modal.panel, "RealHead", 70, "DI DUNIA NYATA")
-	loreReal = loreBody(modal.panel, "Real", 90, 96)
+	loreSection(modal.panel, "RealHead", 76, "DI DUNIA NYATA")
+	loreReal = loreBody(modal.panel, "Real", 96, 92)
 
-	loreSection(modal.panel, "SolutionHead", 196, "KENAPA INI SOLUSI")
-	loreSolution = loreBody(modal.panel, "Solution", 216, 96)
+	loreSection(modal.panel, "SolutionHead", 200, "KENAPA INI SOLUSI")
+	loreSolution = loreBody(modal.panel, "Solution", 220, 92)
 
-	loreSection(modal.panel, "FactHead", 322, "SATU FAKTA")
-	local fact = loreBody(modal.panel, "Fact", 342, 56)
+	loreSection(modal.panel, "FactHead", 324, "SATU FAKTA")
+	-- 60, bukan 56: faktanya memakan tiga baris pada lebar panel ini, dan tiga
+	-- baris 14pt butuh lebih dari 56 piksel.
+	local fact = loreBody(modal.panel, "Fact", 344, 60)
 	fact.TextColor3 = MenuKit.ORANGE
 	loreFact = fact
 
 	local close = MenuKit.button(modal.panel, "Close", "Tutup", "primary")
 	close.root.AnchorPoint = Vector2.new(0, 1)
 	close.root.Position = UDim2.fromScale(0, 1)
-	close.root.Size = UDim2.new(1, 0, 0, 44)
+	close.root.Size = UDim2.new(1, 0, 0, LORE_CLOSE_HEIGHT)
 	close.root.Activated:Connect(function()
 		modal.overlay.Visible = false
 	end)
@@ -741,13 +822,9 @@ local function buildLoadout(stage: Frame)
 	--
 	-- Pojok kanan atas aman karena cahaya di belakang senjata lebarnya 180
 	-- piksel dan duduk di tengah, jadi dia berhenti jauh sebelum tepi kanan.
-	local lore = MenuKit.button(detail, "Lore", "INFO IT", "ghost")
-	lore.root.AnchorPoint = Vector2.new(1, 0)
-	lore.root.Position = UDim2.fromScale(1, 0)
-	lore.root.Size = UDim2.fromOffset(74, 26)
-	lore.root.TextSize = 12
-	lore.root.Activated:Connect(function()
-		if lore.enabled then
+	local lore = buildLoreBadge(detail)
+	lore.Activated:Connect(function()
+		if lore.Active then
 			showLore()
 		end
 	end)

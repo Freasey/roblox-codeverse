@@ -1001,7 +1001,8 @@ Hotfix Hammer menyebut harga dari pengujian yang pendek; Debug Rod menyebut
 breakpoint dan catatan ngengat 1947; Firewall Shield menyebut aturan
 "tolak semuanya" lebih dulu.
 
-Tombolnya di pojok kanan atas panel detail loadout, membuka modal 560x460.
+Tombolnya lencana bundar oranye bertanda seru di pojok kanan atas panel
+detail loadout, membuka modal 560x520.
 **Di lobby, bukan arena**, dan itu yang diminta: di arena kunci bahu memaku
 kursor di tengah layar, jadi tombol yang diklik tidak bisa dipakai pemain PC
 sama sekali (lihat 4.ab), dan membaca tiga paragraf sambil musuh berjalan ke
@@ -1016,6 +1017,18 @@ cuma tersisa 12 piksel.
 `tests/WeaponLore.spec.luau`, 4 kasus: keempat bentuk punya teks, panjang
 paragraf dijaga (panelnya berukuran tetap, teks yang tumbuh cuma terpotong
 tanpa error), dan senjata tak dikenal tidak mengarang isi.
+
+**Dua hal yang ketahuan dari tangkapan layar pertama, dan sudah diperbaiki:**
+
+- Tinggi modal 460 tidak memperhitungkan padding 28 di dua sisi. Ruang isinya
+  cuma 404, sementara paragraf terakhir berakhir tepat di 404 dan tombol Tutup
+  yang berlabuh ke dasar menempati 360..404. Fakta terakhir terpotong separuh
+  di belakang tombol. Tingginya sekarang dijumlahkan dari tata letaknya, bukan
+  dikira-kira.
+- Tombol gaya `ghost` memakai warna kartu dengan teks redup, jadi dia menyatu
+  dengan latar. Ketiga gaya MenuKit salah untuk tombol ini: `primary` biru
+  seperti semua benda lain di menu, `outline` lebih samar lagi. Jadi lencana
+  ini dibangun tangan.
 
 **Yang BUKAN janji:** belum dilihat di Roblox. Tata letaknya dihitung dari
 angka, bukan dilihat. Dan loadout lobby cuma menawarkan Patch Wrench, jadi
