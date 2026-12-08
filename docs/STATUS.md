@@ -992,6 +992,34 @@ tiap kali pemain menyerang), dan Root yang wajib kembali ke nol.
 - **Lompat-hantam dan dorong menulis kaki,** jadi keduanya menimpa langkah
   kaki selama gerakan berjalan. Disengaja: tenaganya memang dari kaki.
 
+### 4.af Tombol I: arti IT di balik senjata (2026-12-08)
+
+`WeaponLore.luau` baru di Shared, berisi empat entri -- satu per bentuk --
+dengan tiga bagian: apa benda ini di dunia nyata, kenapa dia dihitung sebagai
+solusi, dan satu fakta. Patch Wrench menyebut patch management dan WannaCry;
+Hotfix Hammer menyebut harga dari pengujian yang pendek; Debug Rod menyebut
+breakpoint dan catatan ngengat 1947; Firewall Shield menyebut aturan
+"tolak semuanya" lebih dulu.
+
+Dibuka dan ditutup dengan **I**, dengan E dan Escape sebagai jalan keluar
+kedua. Bukan tombol di layar: kunci bahu memaku kursor di tengah, jadi tombol
+yang diklik tidak bisa dipakai pemain PC -- itu yang membunuh panel panduan F1
+(4.ab). Melepas kursor selama panel terbuka juga ditolak, karena itu mematikan
+bidikan di tengah pertarungan.
+
+Panel ini tidak menghentikan apa pun: tidak ada jeda, musuh terus berjalan.
+Membukanya di tengah gelombang adalah risiko yang diambil pemain sendiri.
+Petunjuk "Tekan I" duduk di atas bar kemampuan, karena tombol yang cuma
+diketahui pembuatnya sama saja dengan tombol yang tidak ada.
+
+`tests/WeaponLore.spec.luau` baru, 4 kasus: keempat bentuk punya teks, panjang
+paragraf dijaga (panelnya berukuran tetap, teks yang tumbuh cuma terpotong
+tanpa error), dan senjata tak dikenal tidak mengarang isi.
+
+**Yang BUKAN janji:** belum dilihat di Roblox. Tata letaknya dihitung dari
+angka, bukan dilihat -- kalau ada paragraf yang mepet, batas 460 karakter di
+`WeaponLore.MAX_PARAGRAPH` yang perlu diturunkan, bukan panelnya diperbesar.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian
