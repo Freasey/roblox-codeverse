@@ -34,10 +34,15 @@ local Config = require(Shared.Config)
 local FormRules = require(Shared.Modules.FormRules)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
+local Signal = require(Shared.Modules.Signal)
 
 local MatchService = require(script.Parent.MatchService)
 
 local FormService = {}
+
+-- Ditembakkan sekali per pemain saat bentuknya terkunci di wave 5:
+-- (player, weaponId).
+FormService.onFormLocked = Signal.new() :: Signal.Signal<Player, string>
 
 -- HP dasar pemain Roblox. Ditulis sebagai konstanta, bukan dibaca dari
 -- `Humanoid.MaxHealth` saat menambahkan bonus: membaca lalu menambah berarti
@@ -248,6 +253,14 @@ local function lockForms()
 		entry.formId = FormRules.formFor(entry.picks)
 		applyHealth(player)
 		broadcastTo(player)
+
+		-- Siapa yang MENCATATNYA ada di init.server.luau, bukan di sini.
+		-- Service ini mengurus pilihan stat selama satu match; dia tidak perlu
+		-- tahu bahwa ada data tersimpan, apalagi bentuknya seperti apa.
+		local formId = entry.formId
+		if formId ~= nil then
+			FormService.onFormLocked:Fire(player, formId)
+		end
 	end
 end
 

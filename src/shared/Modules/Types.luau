@@ -53,6 +53,12 @@ export type PlayerData = {
 	materials: { [string]: number },
 	unlockedDifficulties: { [string]: boolean },
 	clears: { [string]: boolean },
+	-- Bentuk senjata wave 5 yang PERNAH dipegang pemain, selamanya. Bukan
+	-- bentuk yang sedang dipakai: bentuk hidup selama satu match saja dan
+	-- tidak disimpan. Ini catatan "sudah pernah", dipakai layar Evolusi di
+	-- lobby untuk memutuskan mana yang digambar utuh dan mana yang masih
+	-- bayangan.
+	formsUsed: { [string]: boolean },
 	stats: PlayerStats,
 	-- Pengaturan audio dan efek. Selalu dibaca lewat `Settings.normalize`,
 	-- tidak pernah field demi field: data lama dari DataStore bisa tidak

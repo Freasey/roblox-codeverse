@@ -67,6 +67,7 @@ export type Handle = {
 	model: Model?,
 	weaponId: string?,
 	angle: number,
+	silhouette: boolean,
 }
 
 local live: { Handle } = {}
@@ -181,12 +182,61 @@ function WeaponViewport.new(parent: Instance, size: number): Handle
 		model = nil,
 		weaponId = nil,
 		angle = 0,
+		silhouette = false,
 	}
 
 	table.insert(live, handle)
 	ensureSpin()
 
 	return handle
+end
+
+-- BAYANGAN HITAM UNTUK BENTUK YANG BELUM PERNAH DIPAKAI.
+--
+-- Yang digambar model senjatanya yang SUNGGUHAN, cuma dihitamkan. Bukan
+-- gambar "?" atau kotak kosong, dan itu pilihan sengaja: siluetnya sudah
+-- memberi tahu pemain bahwa yang satu palu besar, yang satu tongkat panjang,
+-- yang satu perisai bundar. Itu yang membuat kuncinya terasa seperti sesuatu
+-- yang menunggu dibuka, bukan seperti tempat kosong.
+--
+-- Cahaya viewport ikut diredupkan. Tanpa itu, bahan Neon pada beberapa
+-- potongan tetap menyala walau warnanya hitam, dan bayangannya bocor.
+local function applySilhouette(handle: Handle)
+	local model = handle.model
+	if model == nil then
+		return
+	end
+	local on = handle.silhouette
+	handle.root.Ambient = if on then Color3.fromRGB(30, 32, 44) else Color3.fromRGB(120, 134, 180)
+	handle.root.LightColor = if on
+		then Color3.fromRGB(70, 76, 100)
+		else Color3.fromRGB(255, 255, 255)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			if on then
+				part.Color = Color3.fromRGB(8, 9, 14)
+				part.Material = Enum.Material.SmoothPlastic
+			end
+		end
+	end
+end
+
+-- Dipanggil SEBELUM `setWeapon` kalau bisa: `setWeapon` membangun ulang model
+-- dan memakai nilai ini, jadi menyetelnya belakangan berarti satu frame
+-- senjata terlihat utuh sebelum dihitamkan.
+function WeaponViewport.setSilhouette(handle: Handle, on: boolean)
+	if handle.silhouette == on then
+		return
+	end
+	handle.silhouette = on
+	-- Warna asli tidak disimpan: model dibangun ulang dari `WeaponVisuals`,
+	-- yang memang sumber kebenarannya. Menyimpan salinan warna di sini berarti
+	-- dua tempat yang bisa berbeda.
+	local weaponId = handle.weaponId
+	handle.weaponId = nil
+	if weaponId ~= nil then
+		WeaponViewport.setWeapon(handle, weaponId)
+	end
 end
 
 function WeaponViewport.setWeapon(handle: Handle, weaponId: string)
@@ -223,6 +273,7 @@ function WeaponViewport.setWeapon(handle: Handle, weaponId: string)
 
 	handle.model = model
 	handle.angle = 0
+	applySilhouette(handle)
 	frameCamera(handle.camera, model)
 end
 

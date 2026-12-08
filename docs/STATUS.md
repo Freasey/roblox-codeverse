@@ -1035,6 +1035,44 @@ angka, bukan dilihat. Dan loadout lobby cuma menawarkan Patch Wrench, jadi
 tiga teks lainnya belum punya jalan untuk dibaca pemain sama sekali -- mereka
 menunggu tempat, entah di layar hasil match atau di panel bentuk saat wave 5.
 
+### 4.ag Layar Evolusi: tiga bentuk wave 5 di lobby (2026-12-08)
+
+Tiga bentuk wave 5 tidak pernah muncul di lobby sama sekali -- pemain tidak
+punya cara tahu mereka ada, apalagi cara memilih yang mana. Sekarang ada
+lencana **EVOLUSI** di pojok kiri atas panel detail loadout, membuka modal
+berisi tiga kartu.
+
+**Yang belum pernah dipegang digambar sebagai bayangan hitam**, bukan
+disembunyikan: tempat kosong tidak mengundang siapa pun, siluet mengundang.
+Yang dihitamkan model senjatanya yang sungguhan -- `WeaponViewport.setSilhouette`
+membangun ulang model dari `WeaponVisuals` lalu menghitamkan tiap Part dan
+meredupkan cahaya viewport (tanpa itu, bahan Neon tetap menyala dan
+bayangannya bocor). Namanya ikut disembunyikan jadi "? ? ?".
+
+**Petunjuknya dihitung, bukan diketik:** "Pilih Damage 3 kali dari 5 pilihan
+yang kamu dapat sepanjang match, sebelum wave 5" seluruhnya dibangun dari
+`FormRules.MAX_PER_STAT`, `PICKS_TOTAL`, dan `FORM_WAVE`. Petunjuk yang
+diketik tangan akan berbohong diam-diam pada hari angkanya diubah.
+
+**Data baru:** `PlayerData.formsUsed: { [string]: boolean }`, default `{}` di
+`Config.DEFAULT_DATA` -- itu sudah cukup untuk migrasi, karena
+`DataSchema.reconcile` menuliskan field yang hilang ke data pemain lama.
+`FormService.onFormLocked` ditembakkan saat bentuk terkunci di wave 5, dan
+`init.server.luau` yang mencatatnya; service itu tidak perlu tahu ada data
+tersimpan sama sekali.
+
+Dua tes baru di `DataSchema.spec`: field terisi untuk pemain lama, dan tiap
+pemain dapat tabel yang berbeda (salinan dangkal berarti bentuk yang dibuka
+satu orang muncul di layar semua orang).
+
+**Yang BUKAN janji:**
+
+- **Belum dilihat di Roblox.** Termasuk bayangannya: apakah siluet hitam benar-
+  benar terbaca di atas kartu navy belum pernah diuji mata.
+- **Jalur mencatatnya belum pernah berjalan.** Bentuk baru terkunci di wave 5,
+  dan tidak ada yang pernah bermain sampai sana sejak perombakan.
+- **Tidak ada jalan menghapus catatan.** Sekali terbuka, selamanya terbuka.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

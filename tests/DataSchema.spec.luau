@@ -194,4 +194,36 @@ table.insert(cases, {
 	end,
 })
 
+-- Catatan bentuk wave 5 yang pernah dipakai. Pemain lama tidak punya field
+-- ini sama sekali, dan yang mengisinya `reconcile` -- bukan kode yang
+-- membacanya. Kalau itu meleset, layar Evolusi di lobby membaca nil dan
+-- mengira pemain belum pernah memakai apa pun, jadi bentuk yang sudah susah
+-- payah dibuka kembali jadi bayangan hitam.
+table.insert(cases, {
+	name = "formsUsed terisi untuk data pemain lama",
+	run = function()
+		local lama = DataSchema.migrate({ coins = 7 }, Config.DEFAULT_DATA :: any)
+		assert(type(lama.formsUsed) == "table", "formsUsed harus jadi tabel")
+		assert(next(lama.formsUsed) == nil, "pemain lama belum pernah memakai bentuk apa pun")
+		assert(lama.coins == 7, "field lama tidak boleh ditimpa")
+	end,
+})
+
+-- Tabel default dibagikan ke semua pemain lewat `deepCopy`. Kalau suatu hari
+-- salinannya dangkal, dua pemain berbagi satu tabel dan bentuk yang dibuka
+-- satu orang muncul di layar semua orang.
+table.insert(cases, {
+	name = "formsUsed tiap pemain tabel yang berbeda",
+	run = function()
+		local satu = DataSchema.migrate({}, Config.DEFAULT_DATA :: any)
+		local dua = DataSchema.migrate({}, Config.DEFAULT_DATA :: any)
+		satu.formsUsed.weapon_hammer = true
+		assert(dua.formsUsed.weapon_hammer == nil, "formsUsed bocor antar pemain")
+		assert(
+			(Config.DEFAULT_DATA :: any).formsUsed.weapon_hammer == nil,
+			"formsUsed bocor ke tabel default"
+		)
+	end,
+})
+
 return cases

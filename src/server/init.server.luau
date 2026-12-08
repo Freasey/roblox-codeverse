@@ -261,6 +261,21 @@ CombatService.setWeaponSource(FormService.weaponIdFor)
 CombatService.setDamageMultSource(FormService.damageMultFor)
 WeaponService.setWeaponSource(FormService.weaponIdFor)
 
+-- Bentuk yang terkunci di wave 5 dicatat permanen ke data pemain, dan layar
+-- Evolusi di lobby membacanya untuk memutuskan mana yang sudah pernah dipakai.
+--
+-- Dicatat di sini, bukan di FormService, karena service itu mengurus pilihan
+-- stat selama satu match dan tidak perlu tahu ada data tersimpan sama sekali.
+-- Pola yang sama dipakai RewardService dan ProgressionService.
+FormService.onFormLocked:Connect(function(player: Player, weaponId: string)
+	PlayerDataService.update(player, function(data)
+		-- Ditulis walau sudah true. Menulis ulang nilai yang sama lebih murah
+		-- daripada membaca dulu, dan `update` memang sudah menyiarkan datanya
+		-- ke client tiap kali dipanggil.
+		data.formsUsed[weaponId] = true
+	end)
+end)
+
 -- Kecepatan jalan: pilihan stat pemain dikali buff tim. Dikalikan di sini
 -- supaya MovementService tidak perlu mengenal dua layanan sekaligus.
 MovementService.setSpeedMultSource(function(userId: number)

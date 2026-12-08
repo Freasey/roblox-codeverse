@@ -162,6 +162,10 @@ Config.DEFAULT_DATA = {
 	materials = {}, -- [materialId] = jumlah
 	unlockedDifficulties = { normal = true },
 	clears = {}, -- [difficultyId] = true
+	-- [weaponId] = true untuk tiap bentuk wave 5 yang pernah dipegang.
+	-- Kosong di sini sudah cukup untuk migrasi: `DataSchema.reconcile`
+	-- menuliskan field yang hilang ke data pemain lama dari tabel ini.
+	formsUsed = {},
 	stats = {
 		highestWave = 0,
 		matchesPlayed = 0,

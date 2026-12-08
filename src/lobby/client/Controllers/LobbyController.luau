@@ -50,6 +50,8 @@ local ProgressionRules = require(Shared.Modules.ProgressionRules)
 local Types = require(Shared.Modules.Types)
 local Remotes = require(Shared.Remotes)
 local Weapons = require(Shared.Modules.Weapons)
+local Abilities = require(Shared.Modules.Abilities)
+local FormRules = require(Shared.Modules.FormRules)
 local WeaponLore = require(Shared.Modules.WeaponLore)
 
 local Common = script.Parent.Parent.Common
@@ -146,6 +148,15 @@ local loreReal: TextLabel? = nil
 local loreSolution: TextLabel? = nil
 local loreFact: TextLabel? = nil
 local loreButton: TextButton? = nil
+
+type EvoCard = {
+	view: WeaponViewport.Handle,
+	name: TextLabel,
+	clue: TextLabel,
+}
+
+local evoModal: MenuKit.Modal? = nil
+local evoCards: { [string]: EvoCard } = {}
 local detailName: TextLabel? = nil
 local detailBlurb: TextLabel? = nil
 local statDamage: StatRow? = nil
@@ -516,6 +527,201 @@ end
 -- panel ini persegi dengan sudut tumpul, dan bentuk yang berbeda tertangkap
 -- mata lebih dulu daripada warna yang berbeda. Oranye karena dia satu-satunya
 -- warna hangat di layar yang seluruhnya biru.
+-- --------------------------------------------------------------------------
+-- Evolusi: tiga bentuk wave 5
+-- --------------------------------------------------------------------------
+--
+-- Pemain memulai tiap match dengan Patch Wrench dan, di wave 5, stat yang
+-- lebih dulu dipilih tiga kali menentukan bentuk akhirnya. Tiga bentuk itu
+-- tidak pernah muncul di lobby sama sekali sampai sekarang -- jadi pemain
+-- tidak punya cara tahu mereka ada, apalagi cara memilih yang mana.
+--
+-- Yang belum pernah dipegang digambar sebagai bayangan hitam, bukan
+-- disembunyikan. Tempat kosong tidak mengundang siapa pun; siluet mengundang.
+--
+-- PETUNJUKNYA DIHITUNG, BUKAN DIKETIK.
+--
+-- Teks "pilih Damage 3 kali dari 5 pilihan sebelum wave 5" seluruhnya
+-- dibangun dari angka di `FormRules`. Petunjuk yang diketik tangan akan
+-- berbohong diam-diam pada hari seseorang mengubah `MAX_PER_STAT` -- dan
+-- petunjuk yang salah lebih buruk daripada tidak ada petunjuk.
+
+local EVO_WIDTH = 640
+local EVO_PAD = 28
+local EVO_CARD_WIDTH = 180
+local EVO_CARD_HEIGHT = 230
+local EVO_CARD_GAP = 22
+local EVO_CARDS_TOP = 96
+local EVO_CLOSE_HEIGHT = 44
+local EVO_HEIGHT = EVO_CARDS_TOP + EVO_CARD_HEIGHT + 16 + EVO_CLOSE_HEIGHT + EVO_PAD * 2
+
+local EVO_STAT_LABEL: { [string]: string } = {
+	hp = "HP",
+	speed = "Kecepatan",
+	damage = "Damage",
+}
+
+local function evoClue(stat: string): string
+	return string.format(
+		"Pilih %s %d kali dari %d pilihan yang kamu dapat sepanjang match, sebelum wave %d.",
+		EVO_STAT_LABEL[stat] or stat,
+		FormRules.MAX_PER_STAT,
+		FormRules.PICKS_TOTAL,
+		FormRules.FORM_WAVE
+	)
+end
+
+local function buildEvoCard(parent: Instance, stat: string, index: number): EvoCard
+	local formId = FormRules.FORM_OF[stat]
+
+	local card = MenuKit.card(parent, "Evo" .. stat)
+	card.Position = UDim2.fromOffset((index - 1) * (EVO_CARD_WIDTH + EVO_CARD_GAP), EVO_CARDS_TOP)
+	card.Size = UDim2.fromOffset(EVO_CARD_WIDTH, EVO_CARD_HEIGHT)
+
+	local holder = Instance.new("Frame")
+	holder.Name = "View"
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0)
+	holder.Position = UDim2.new(0.5, 0, 0, 14)
+	holder.Size = UDim2.fromOffset(100, 100)
+	holder.Parent = card
+	local view = WeaponViewport.new(holder, 100)
+	WeaponViewport.setWeapon(view, formId)
+
+	local name = MenuKit.heading(card, "Name", "")
+	name.Position = UDim2.fromOffset(0, 120)
+	name.Size = UDim2.new(1, 0, 0, 22)
+	name.TextSize = 16
+	name.TextXAlignment = Enum.TextXAlignment.Center
+
+	local clue = MenuKit.sub(card, "Clue", evoClue(stat))
+	clue.Position = UDim2.fromOffset(12, 148)
+	clue.Size = UDim2.new(1, -24, 0, 70)
+	clue.TextSize = 12
+	clue.TextWrapped = true
+	clue.TextYAlignment = Enum.TextYAlignment.Top
+	clue.TextXAlignment = Enum.TextXAlignment.Center
+
+	return { view = view, name = name, clue = clue }
+end
+
+local function buildEvoModal(stage: Frame)
+	if evoModal ~= nil then
+		return
+	end
+
+	local modal = MenuKit.modal(stage, "EvoModal", EVO_WIDTH, EVO_HEIGHT)
+	MenuKit.padding(modal.panel, EVO_PAD)
+	evoModal = modal
+
+	local title = MenuKit.heading(modal.panel, "Title", "Evolusi senjata")
+	title.Size = UDim2.new(1, 0, 0, 32)
+	title.TextSize = 24
+
+	local sub = MenuKit.sub(
+		modal.panel,
+		"Sub",
+		string.format(
+			"Patch Wrench berubah di wave %d. Stat yang lebih dulu kamu pilih %d kali yang menentukan jadi apa.",
+			FormRules.FORM_WAVE,
+			FormRules.MAX_PER_STAT
+		)
+	)
+	sub.Position = UDim2.fromOffset(0, 36)
+	sub.Size = UDim2.new(1, 0, 0, 40)
+	sub.TextWrapped = true
+	sub.TextYAlignment = Enum.TextYAlignment.Top
+
+	for index, stat in FormRules.STATS do
+		evoCards[stat] = buildEvoCard(modal.panel, stat, index)
+	end
+
+	local close = MenuKit.button(modal.panel, "Close", "Tutup", "primary")
+	close.root.AnchorPoint = Vector2.new(0, 1)
+	close.root.Position = UDim2.fromScale(0, 1)
+	close.root.Size = UDim2.new(1, 0, 0, EVO_CLOSE_HEIGHT)
+	close.root.Activated:Connect(function()
+		modal.overlay.Visible = false
+	end)
+end
+
+local function refreshEvoCards()
+	local data = ProfileStore.get()
+	local used = if data ~= nil then (data :: any).formsUsed else nil
+
+	for stat, card in evoCards do
+		local formId = FormRules.FORM_OF[stat]
+		local unlocked = type(used) == "table" and used[formId] == true
+
+		WeaponViewport.setSilhouette(card.view, not unlocked)
+
+		if unlocked then
+			card.name.Text = Abilities.nameOf(formId)
+			card.name.TextColor3 = MenuKit.TEXT
+			card.clue.Text = evoClue(stat)
+			card.clue.TextColor3 = MenuKit.MUTED
+		else
+			-- Namanya ikut disembunyikan. Nama "Hotfix Hammer" di bawah sebuah
+			-- bayangan sudah membocorkan separuh kejutannya, dan yang tersisa
+			-- cuma bentuk yang sudah bisa ditebak dari namanya.
+			card.name.Text = "? ? ?"
+			card.name.TextColor3 = MenuKit.DIM
+			card.clue.Text = evoClue(stat)
+			card.clue.TextColor3 = MenuKit.CYAN
+		end
+	end
+end
+
+local function showEvo()
+	local modal = evoModal
+	if modal == nil then
+		return
+	end
+	refreshEvoCards()
+	modal.overlay.Visible = true
+	MenuKit.pop(modal.panel)
+end
+
+-- Lencana EVOLUSI. Sepasang dengan lencana tanda seru di pojok seberangnya,
+-- dan sengaja berwarna lain: yang oranye membuka bacaan, yang ini membuka
+-- sesuatu yang bisa dikejar.
+local function buildEvoBadge(parent: Instance): TextButton
+	local glow = MenuKit.glow(parent, "EvoGlow", MenuKit.CYAN)
+	glow.AnchorPoint = Vector2.new(0, 0)
+	glow.Position = UDim2.fromOffset(-10, -10)
+	glow.Size = UDim2.fromOffset(110, 56)
+
+	local badge = Instance.new("TextButton")
+	badge.Name = "Evo"
+	badge.AnchorPoint = Vector2.new(0, 0)
+	badge.Position = UDim2.fromScale(0, 0)
+	badge.Size = UDim2.fromOffset(92, 30)
+	badge.BackgroundColor3 = MenuKit.CYAN
+	badge.BorderSizePixel = 0
+	badge.AutoButtonColor = false
+	badge.Font = Enum.Font.GothamBold
+	badge.Text = "EVOLUSI"
+	badge.TextSize = 13
+	badge.TextColor3 = MenuKit.DARK_TEXT
+	badge.ZIndex = 3
+	badge.Parent = parent
+
+	MenuKit.corner(badge, 15)
+
+	badge.MouseEnter:Connect(function()
+		if badge.Active then
+			badge.BackgroundColor3 = Color3.fromRGB(140, 232, 255)
+		end
+	end)
+	badge.MouseLeave:Connect(function()
+		if badge.Active then
+			badge.BackgroundColor3 = MenuKit.CYAN
+		end
+	end)
+
+	return badge
+end
+
 local function buildLoreBadge(parent: Instance): TextButton
 	-- Cahaya di belakangnya, bukan di tombolnya. Lencana sekecil ini tanpa
 	-- cahaya terbaca sebagai titik, bukan sebagai sesuatu yang bisa ditekan.
@@ -829,6 +1035,15 @@ local function buildLoadout(stage: Frame)
 		end
 	end)
 	loreButton = lore
+
+	-- Tidak disimpan ke variabel modul seperti lencana tanda seru: tombol itu
+	-- perlu dimatikan untuk senjata tanpa teks, sementara yang ini selalu
+	-- bisa ditekan. Tiga bentuk itu selalu ada, yang berubah cuma sudah
+	-- pernah dipegang atau belum, dan itu diputuskan di dalam modalnya.
+	local evo = buildEvoBadge(detail)
+	evo.Activated:Connect(showEvo)
+
+	buildEvoModal(stage)
 
 	buildLoreModal(stage)
 
