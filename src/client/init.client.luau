@@ -20,6 +20,7 @@ local Controllers = script.Controllers
 -- kalau nama node di project file sama dengan nama folder yang ada di disk.
 local Common = script.Common
 local AbilityBarController = require(Controllers.AbilityBarController)
+local AudioController = require(Controllers.AudioController)
 local CameraController = require(Controllers.CameraController)
 local CharacterAnimatorController = require(Controllers.CharacterAnimatorController)
 local FxController = require(Controllers.FxController)
@@ -53,6 +54,11 @@ ProfileStore.start()
 -- Pengaturannya sendiri cuma bisa diubah di place lobby. Di sini dia dibaca
 -- saja, lewat data pemain yang ikut berpindah place.
 SoundVolumes.start()
+
+-- Pengumuman dan musik arena. Dijalankan SETELAH SoundVolumes, dan itu syarat:
+-- suara yang dibuat sebelum kelompoknya ada akan berbunyi di volume penuh,
+-- mengabaikan slider yang sudah disetel pemain.
+AudioController.start()
 
 -- Animator dijalankan lebih dulu daripada controller UI. Bukan soal urutan
 -- yang rapi: dia menyambung `Players.PlayerAdded`, dan pemain yang sudah ada

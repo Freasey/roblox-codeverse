@@ -2,20 +2,20 @@
 -- SoundVolumes.luau — dua SoundGroup yang volumenya mengikuti pengaturan
 -- pemain.
 --
--- DI GAME INI BELUM ADA SATU PUN SUARA
---
--- Itu harus dikatakan terus terang, karena kalau tidak, slider audio di layar
--- Settings terbaca sebagai fitur yang rusak. Tidak ada satu `Instance.new
--- ("Sound")` pun di seluruh `src/`: tembakan, ledakan, dan monster semuanya
--- bisu. Jadi menggeser slider hari ini TIDAK mengubah apa pun yang bisa
--- didengar.
---
 -- Yang dibangun file ini bukan suaranya, melainkan tempatnya: dua SoundGroup
 -- bernama "Music" dan "Sfx" di SoundService, yang volumenya sudah mengikuti
--- pengaturan pemain. Begitu suara pertama ditambahkan nanti, satu baris
--- `sound.SoundGroup = SoundVolumes.music()` sudah cukup -- tidak ada kode
--- volume yang perlu ditulis di tiap tempat yang memutar suara, dan tidak ada
--- yang bisa lupa menghormati setelan pemain.
+-- pengaturan pemain. Yang memutar suara cukup menulis satu baris
+-- `sound.SoundGroup = SoundVolumes.sfx()`; tidak ada kode volume yang perlu
+-- ditulis di tiap tempat, dan tidak ada yang bisa lupa menghormati setelan
+-- pemain.
+--
+-- SEJAK 14 DESEMBER 2026 SLIDERNYA BENAR-BENAR MENGUBAH SESUATU. Sebelum
+-- tanggal itu tidak ada satu pun `Instance.new("Sound")` di seluruh `src/`,
+-- dan catatan di sini menyebutnya terus terang supaya slider audio di layar
+-- Settings tidak terbaca sebagai fitur yang rusak. Sekarang isyarat suaranya
+-- ada di `Modules/Audio.luau` dan diputar `AudioPlayer.luau`; yang masih
+-- kosong cuma dua slot MUSIK, karena klien Roblox tidak membawa berkas musik
+-- bawaan yang bisa dipakai tanpa mengunggah apa pun.
 --
 -- Alternatifnya -- menyetel `sound.Volume` langsung di tiap pemutaran -- berarti
 -- setiap suara baru harus ingat membaca pengaturan, dan yang lupa akan

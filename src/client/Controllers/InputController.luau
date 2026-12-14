@@ -41,6 +41,7 @@ local Shared = ReplicatedStorage.Shared
 local Abilities = require(Shared.Modules.Abilities)
 local Remotes = require(Shared.Remotes)
 
+local AudioPlayer = require(script.Parent.Parent.Common.AudioPlayer)
 local AbilityBarController = require(script.Parent.AbilityBarController)
 local MatchStore = require(script.Parent.MatchStore)
 
@@ -106,6 +107,14 @@ local function send(slot: string, charge: number)
 		return
 	end
 	Remotes.Events.UseAbility:FireServer(slot, direction, charge)
+
+	-- Bunyi ayunan dibunyikan di client yang MENEKAN tombolnya, bukan menunggu
+	-- balasan server. Server bisa saja menolak serangannya (gerbang state,
+	-- cooldown), tapi ayunan tangannya tetap terjadi di layar pemain sendiri,
+	-- dan suara yang datang 80 milidetik setelah tangannya bergerak terasa
+	-- seperti game yang berat -- keluhan yang jauh lebih mahal daripada satu
+	-- bunyi yang sesekali ikut terdengar pada serangan yang ditolak.
+	AudioPlayer.play(if slot == "light" then "attack_light" else "attack_heavy")
 end
 
 local function releaseLeft(now: number)

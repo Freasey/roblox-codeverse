@@ -40,6 +40,7 @@ local MenuController = require(Controllers.MenuController)
 local ProfileStore = require(Common.ProfileStore)
 local RoomController = require(Controllers.RoomController)
 local SettingsController = require(Controllers.SettingsController)
+local AudioPlayer = require(Common.AudioPlayer)
 local SoundVolumes = require(Common.SoundVolumes)
 
 local localPlayer = Players.LocalPlayer
@@ -72,3 +73,12 @@ LeaderboardController.start()
 -- Volume dua SoundGroup mengikuti pengaturan pemain. Dijalankan paling akhir
 -- karena dia tidak menggambar apa pun dan tidak ditunggu siapa pun.
 SoundVolumes.start()
+
+-- Musik lobby. SETELAH SoundVolumes, karena suara yang lahir sebelum
+-- kelompoknya ada akan mengabaikan slider pemain.
+--
+-- Trek ini TIDAK berhenti saat pemain berpindah layar: menu, room, loadout,
+-- dan papan skor semuanya satu tempat yang sama bagi pemain, dan musik yang
+-- memulai ulang tiap pindah layar terdengar seperti game yang tersendat.
+-- Yang menghentikannya cuma keberangkatan ke arena, saat place-nya berganti.
+AudioPlayer.setMusic("menu")

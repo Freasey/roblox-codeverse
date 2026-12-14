@@ -1132,6 +1132,59 @@ tidak punya cara tahu Core-nya sedang dibantu.
 - **Mekanik tambahannya belum ada.** Daffa menyebut masih ada rencana mekanik
   lain untuk turet ini; yang masuk sekarang baru bentuk dasarnya.
 
+### 4.ai Game ini tidak lagi bisu (2026-12-14)
+
+Sampai hari ini tidak ada satu pun `Instance.new("Sound")` di seluruh `src/`:
+tembakan, ledakan, dan musuh semuanya bisu, sementara layar Settings sudah
+punya dua slider volume yang tidak mengubah apa pun. Sekarang ada sebelas
+isyarat suara yang berbunyi.
+
+**Isyaratnya satu daftar, bukan `Sound` yang dibuat di tempat
+masing-masing.** `Modules/Audio.luau` memegang seluruhnya: id, volume, rentang
+nada, cooldown, dan apakah suaranya berposisi di dunia atau langsung di
+telinga. Alasannya sifat suara yang tidak dimiliki efek visual, yaitu
+menumpuk: empat puluh musuh yang kena di frame yang sama menghasilkan empat
+puluh bunyi serentak, dan hasilnya bukan keras melainkan pecah. Tiap isyarat
+punya `cooldown` sendiri, dihormati di satu tempat.
+
+**Isinya memakai jalur `rbxasset://sounds/`, bukan aset cloud.** Berkas itu
+ikut terpasang bersama klien Roblox, jadi selalu ada, tidak bisa kena aturan
+privasi audio, dan tidak perlu mengunggah apa pun. Itu yang membuat game ini
+berbunyi hari ini juga alih-alih menunggu seseorang memilih aset.
+
+**Dua slot musik sengaja dibiarkan kosong.** Klien Roblox tidak membawa berkas
+musik bawaan, cuma efek pendek, jadi tidak ada jalur yang bisa diisikan tanpa
+mengarang. Yang sudah siap seluruh jalurnya: `AudioPlayer.setMusic` memutar
+slot itu sebagai loop di SoundGroup "Music", volumenya mengikuti slider pemain,
+dan pergantian trek sudah pakai fade. Mengisi dua baris di `Audio.MUSIC`
+dengan `rbxassetid://<angka>` sudah cukup.
+
+**Pemicunya sengaja disebar ke tempat yang sudah tahu kejadiannya**, bukan
+dikumpulkan di satu controller yang harus mendeteksi ulang semuanya:
+
+* `FxController` membunyikan musuh kena, musuh mati, dan Core kena. Di situ
+  kejadiannya sudah diketahui lengkap dengan posisinya, dan sudah lolos dua
+  penjaga yang sama-sama berlaku untuk suara: terlalu jauh untuk dilihat
+  berarti terlalu jauh untuk didengar, dan jatah efek per detik menahan
+  kerumunan jadi satu dua bunyi.
+* `InputController` membunyikan ayunan, pada tombol yang ditekan pemain
+  sendiri. Tidak menunggu balasan server: suara yang datang 80 milidetik
+  setelah tangannya bergerak terasa seperti game yang berat.
+* `MenuKit.button` dan `MenuKit.chip` membunyikan klik, satu kali di
+  konstruktornya. Delapan belas layar yang masing-masing mengingat
+  membunyikan klik berarti delapan belas kesempatan untuk lupa.
+* `AudioController` yang baru memegang sisanya: wave dimulai, boss muncul,
+  match selesai, dan musik.
+
+**Yang BUKAN janji:**
+
+- **Belum pernah didengar.** Jalur `rbxasset://` dipilih karena pasti ada, tapi
+  tidak ada yang pernah memutarnya untuk memastikan karakternya cocok. Kalau
+  ada yang terdengar salah, yang diganti satu baris di `Audio.SFX`.
+- **Musik masih kosong.** Lihat dua paragraf di atas.
+- **Tidak ada suara untuk pemain kena, langkah kaki, dan antarmuka arena.**
+  Yang dipasang baru sebelas isyarat yang paling sering terjadi.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

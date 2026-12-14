@@ -30,6 +30,8 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local AudioPlayer = require(script.Parent.AudioPlayer)
+
 local MenuKit = {}
 
 -- --------------------------------------------------------------------------
@@ -348,6 +350,16 @@ function MenuKit.button(parent: Instance, name: string, text: string, style: But
 		end
 	end)
 
+	-- Bunyi klik dipasang DI SINI, satu kali, bukan di tiap layar yang membuat
+	-- tombol. Delapan belas layar yang masing-masing mengingat membunyikan
+	-- klik berarti delapan belas kesempatan untuk lupa, dan tombol yang satu
+	-- berbunyi sementara tombol di sebelahnya diam terbaca sebagai kerusakan.
+	--
+	-- `Activated` tidak ditembakkan saat `Active = false`, dan `setEnabled`
+	-- yang mematikan tombol juga mematikan itu -- jadi tombol yang sedang
+	-- dinonaktifkan tidak berbunyi tanpa perlu diperiksa di sini.
+	button.Activated:Connect(AudioPlayer.click)
+
 	return handle
 end
 
@@ -393,6 +405,7 @@ function MenuKit.chip(parent: Instance, name: string, text: string): Chip
 	button.Size = UDim2.fromOffset(90, 34)
 	button.Parent = parent
 	MenuKit.corner(button, MenuKit.R_SM)
+	button.Activated:Connect(AudioPlayer.click)
 	return { root = button, on = false }
 end
 

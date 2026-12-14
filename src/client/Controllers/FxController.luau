@@ -29,6 +29,7 @@ local Workspace = game:GetService("Workspace")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local WeaponVisuals = require(ReplicatedStorage.Shared.Modules.WeaponVisuals)
 local Settings = require(ReplicatedStorage.Shared.Modules.Settings)
+local AudioPlayer = require(script.Parent.Parent.Common.AudioPlayer)
 local CameraController = require(script.Parent.CameraController)
 local ProfileStore = require(script.Parent.Parent.Common.ProfileStore)
 
@@ -231,6 +232,12 @@ local function onEnemyHit(payload: unknown)
 
 	spawnSpark(position, damage)
 	spawnDamageNumber(position, damage)
+	-- Suara dibunyikan DI SINI, bukan di controller audio tersendiri, karena
+	-- di sinilah "musuh kena" sudah diketahui lengkap dengan posisinya, dan
+	-- sudah lolos dua penjaga yang sama-sama berlaku untuk suara: terlalu jauh
+	-- untuk dilihat berarti terlalu jauh untuk didengar, dan jatah efek per
+	-- detik menahan puluhan pukulan di kerumunan jadi satu dua bunyi.
+	AudioPlayer.play("enemy_hit", position)
 end
 
 -- --------------------------------------------------------------------------
@@ -524,6 +531,7 @@ local function onEnemyRemoved(model: Instance)
 	-- terbaca berbeda dari mati-nya Adware jingga.
 	spawnBurst(position, body.Color, 6, 4.5)
 	CameraController.shake(0.02)
+	AudioPlayer.play("enemy_down", position)
 end
 
 local function watchEnemies()
@@ -645,6 +653,10 @@ local function onMatchState(payload: unknown)
 	-- kesulitan mana pun, dan HP maksimum Core berbeda antar tingkat.
 	local fraction = (previous - hp) / maxHp
 	CameraController.shake(math.clamp(fraction * 7, 0.08, 0.6))
+	-- Tanpa posisi: Core kena adalah kabar yang harus sampai ke pemain yang
+	-- sedang berada di ujung lane sekalipun, jadi bunyinya langsung di telinga
+	-- dan tidak mengecil karena jarak.
+	AudioPlayer.play("core_hit")
 end
 
 -- --------------------------------------------------------------------------
