@@ -138,6 +138,28 @@ Balance.TURRET_DAMAGE = 12
 Balance.TURRET_INTERVAL = 1.0 -- detik antar tembakan
 Balance.TURRET_RANGE = 70 -- stud
 
+-- Turet Core: empat pucuk yang menempel di Core sejak detik pertama, bukan
+-- dibeli. Angkanya dipisah dari `TURRET_*` di atas -- yang itu milik turet
+-- Toko Match, dan menyatukan keduanya berarti menyetel yang gratis akan
+-- diam-diam menyetel yang dibayar 250 koin.
+--
+-- Rumusnya di `Modules/CoreTurrets.luau`, bukan di sini: yang di sini cuma
+-- angka awalnya.
+Balance.CORE_TURRET_COUNT = 4
+-- 55 stud, lebih pendek dari 70 milik turet toko, dan itu yang menjadikannya
+-- garis pertahanan TERAKHIR. Turet yang menjangkau setengah lane akan
+-- membereskan musuh sebelum pemain sempat bertemu mereka, dan game yang
+-- terlalu susah akan berubah jadi game yang tidak perlu dimainkan.
+Balance.CORE_TURRET_RANGE = 55 -- stud
+Balance.CORE_TURRET_DAMAGE_BASE = 16
+Balance.CORE_TURRET_DAMAGE_PER_WAVE = 5
+Balance.CORE_TURRET_INTERVAL_BASE = 1.2 -- detik antar tembakan di wave 1
+Balance.CORE_TURRET_INTERVAL_PER_WAVE = 0.06
+-- Lantai jeda tembak. Ada supaya menaikkan `PER_WAVE` nanti tidak bisa
+-- membuat jedanya menyentuh nol -- dan turet yang menembak tiap frame bukan
+-- cuma terlalu kuat, dia juga memanggil `EnemyService.damage` 60x per detik.
+Balance.CORE_TURRET_INTERVAL_MIN = 0.55
+
 -- HP satu musuh pada wave tertentu.
 function Balance.enemyHp(
 	def: Types.EnemyDef,

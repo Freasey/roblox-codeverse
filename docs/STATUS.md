@@ -1085,6 +1085,53 @@ satu orang muncul di layar semua orang).
   dan tidak ada yang pernah bermain sampai sana sejak perombakan.
 - **Tidak ada jalan menghapus catatan.** Sekali terbuka, selamanya terbuka.
 
+### 4.ah Empat turet menempel di Core (2026-12-14)
+
+Game-nya terlalu susah, dan penyebabnya struktural: musuh datang dari tiga
+lane menuju satu Core, sementara pemain memegang satu senjata lebur jarak
+dekat. Begitu dua lane terisi bersamaan, tidak ada pilihan yang benar -- apa
+pun yang dikerjakan pemain, lane yang satunya sampai di Core.
+
+Sekarang **empat turet menempel di Core**, satu di tiap sudut, gratis dan ada
+sejak server naik. `CoreTurretService` membangunnya sebagai anak
+`arena.coreServer`, jadi apa pun yang suatu hari membongkar Core ikut membawa
+turetnya. Posisinya DIUKUR dari Core (`Size.X / 2 + 2.5`), bukan ditulis
+sebagai angka tetap: dengan Core 7x9x7 dan pilar penyangga di offset 6, hasil
+hitungnya mendarat tepat di atas pilar -- di luar cangkang kaca, tidak
+menutupi neonnya, dan ikut melebar sendiri kalau Core dibuat lebih besar.
+
+**Damage dan kecepatan tembak naik tiap wave.** HP musuh naik 15% per wave
+dan jumlahnya naik 2 per wave; turet dengan angka tetap akan menentukan di
+wave 1 dan jadi hiasan di wave 10, persis kebalikan dari kapan pemain
+membutuhkannya. Rumusnya di `Modules/CoreTurrets.luau` -- modul murni tanpa
+satu pun Vector3, jadi Lune bisa me-require-nya dan rumusnya dites di CI:
+damage 16 (+5/wave), jeda 1,2 detik (-0,06/wave, lantai 0,55).
+
+**Yang menjaganya tetap pembantu, bukan pengganti pemain:** jangkauannya 55
+stud, lebih pendek dari 70 milik turet toko, jadi dia garis pertahanan
+terakhir dan bukan pembersih lane. Satu tes menghitung waktu bunuh terhadap
+HP musuh yang sungguhan di tiap wave dan menolak kalau turun di bawah 0,3
+detik.
+
+Angkanya sengaja dipisah dari `Balance.TURRET_*` milik turet Toko Match.
+Keduanya kebetulan berbentuk sama, tapi yang satu barang dagangan 250 koin
+dan yang satu bagian dari Core; menyatukannya berarti tiap penyetelan harga
+ikut menggeser pertahanan dasar.
+
+Tiap tembakan menggambar garis neon 0,07 detik dari ujung laras ke sasaran.
+Tanpa itu turet cuma berputar diam, dan pemain yang sedang sibuk di lane lain
+tidak punya cara tahu Core-nya sedang dibantu.
+
+**Yang BUKAN janji:**
+
+- **Belum dilihat di Roblox.** Termasuk penempatannya: apakah turet benar-benar
+  mendarat di atas pilar dan bukan menembus cangkang kaca baru terjawab di
+  layar.
+- **Belum pernah diukur terhadap match sungguhan.** Apakah empat pucuk ini
+  cukup untuk membuat wave 7+ bisa dilewati belum diuji oleh siapa pun.
+- **Mekanik tambahannya belum ada.** Daffa menyebut masih ada rencana mekanik
+  lain untuk turet ini; yang masuk sekarang baru bentuk dasarnya.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

@@ -38,6 +38,7 @@ local MovementService = require(Services.MovementService)
 local SceneryService = require(Common.SceneryService)
 local WeaponService = require(Services.WeaponService)
 local CoreService = require(Services.CoreService)
+local CoreTurretService = require(Services.CoreTurretService)
 local EnemyService = require(Services.EnemyService)
 local FormService = require(Services.FormService)
 local LeaderboardService = require(Common.LeaderboardService)
@@ -236,6 +237,16 @@ if arena == nil then
 end
 
 CoreService.bindVisual(arena.corePart)
+
+-- Empat turet yang menempel di Core. Dibangun DI SINI, setelah arena ada dan
+-- sebelum match dijalankan, karena mereka bagian dari Core dan bukan sesuatu
+-- yang muncul saat wave dimulai.
+--
+-- Model-nya dipasang sebagai anak `arena.coreServer`, jadi apa pun yang suatu
+-- hari membongkar Core ikut membawa turetnya -- tidak ada empat pucuk melayang
+-- di udara tanpa Core di bawahnya.
+CoreTurretService.build(arena.coreServer, arena.corePart)
+CoreTurretService.start()
 
 -- Lobby dibaca di sini juga supaya warn-nya (kalau ada) keluar sekali saat
 -- boot, bukan nanti di tengah match saat pemain pertama kembali ke lobby.
