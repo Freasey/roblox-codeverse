@@ -13,19 +13,30 @@
 -- angkanya terbatas, dan sendinya dikenal.
 
 local Abilities = require("../src/shared/Modules/Abilities")
+local Families = require("../src/shared/Modules/Families")
 local FormRules = require("../src/shared/Modules/FormRules")
 local Poses = require("../src/shared/Modules/Poses")
 
 local cases = {}
 
--- Keempat bentuk yang benar-benar bisa dipegang pemain: yang awal, plus satu
--- per stat. Dibangun dari `FormRules.FORM_OF` dan bukan diketik, supaya bentuk
--- kelima yang ditambahkan nanti ikut tertangkap tanpa ada yang perlu ingat
--- memperbarui berkas ini.
+-- Setiap bentuk yang benar-benar bisa dipegang pemain: pangkal tiap keluarga
+-- plus satu bentuk per stat. Dibangun dari `Families`, bukan diketik, supaya
+-- keluarga keempat yang ditambahkan nanti ikut tertangkap tanpa ada yang perlu
+-- ingat memperbarui berkas ini.
+--
+-- Dulu daftar ini dibangun dari `FormRules.FORM_OF` saja, dan itu cuma
+-- keluarga Wrench. Akibatnya delapan senjata keluarga Pistol dan Granat tidak
+-- pernah diperiksa satu kali pun -- termasuk Bruteforce Repeater, yang
+-- cooldown-nya 0.11 detik sementara gerakan tembak yang dipakainya 0.20.
+-- Invariant yang paling penting di berkas ini sudah bocor di sana tanpa ada
+-- yang tahu.
 local function shippedWeapons(): { string }
-	local ids = { "weapon_starter" }
-	for _, stat in FormRules.STATS do
-		table.insert(ids, FormRules.FORM_OF[stat])
+	local ids = {}
+	for _, familyId in Families.ORDER do
+		table.insert(ids, Families.starterOf(familyId))
+		for _, weaponId in Families.formsOf(familyId) do
+			table.insert(ids, weaponId)
+		end
 	end
 	return ids
 end
@@ -63,11 +74,57 @@ table.insert(cases, {
 			for _, slot in Abilities.SLOTS do
 				local ability = Abilities.get(weaponId, slot)
 				assert(ability ~= nil, string.format("%s tidak punya slot %s", weaponId, slot))
-				local move = Poses.moveFor((ability :: any).kind, slot)
+				local move = Poses.moveFor((ability :: any).kind, slot, weaponId)
 				assert(
 					Poses.ATTACK_DURATION[move] ~= nil,
 					string.format("%s/%s jatuh ke gerakan tak dikenal '%s'", weaponId, slot, move)
 				)
+			end
+		end
+	end,
+})
+
+-- Gerakan yang sama untuk dua senjata yang terasa berbeda adalah kegagalan
+-- yang tidak pernah muncul sebagai error: dua senjata jalan, dua-duanya
+-- menembak, cuma pemainnya tidak bisa membedakan. Jadi ditulis sebagai test.
+table.insert(cases, {
+	name = "senjata yang kecepatannya jauh berbeda tidak berbagi gerakan",
+	run = function()
+		local pasangan = {
+			{ "weapon_magnum", "weapon_repeater" },
+			{ "weapon_ranged", "weapon_repeater" },
+			{ "weapon_boss_a", "weapon_panic" },
+		}
+		for _, pair in pasangan do
+			local a = Abilities.get(pair[1], "light") :: any
+			local b = Abilities.get(pair[2], "light") :: any
+			local moveA = Poses.moveFor(a.kind, "light", pair[1])
+			local moveB = Poses.moveFor(b.kind, "light", pair[2])
+			assert(
+				moveA ~= moveB,
+				string.format("%s dan %s memakai gerakan '%s' yang sama", pair[1], pair[2], moveA)
+			)
+		end
+	end,
+})
+
+-- Pelontar bertabung tidak boleh memutar lemparan tangan. Ini satu-satunya
+-- test di berkas ini yang menguji ARTI gerakannya, bukan strukturnya, dan dia
+-- ada karena kesalahannya pernah terjadi: keempat pelontar memakai `throw`
+-- sampai 20 Desember 2026.
+table.insert(cases, {
+	name = "pelontar menembak, bukan melempar dengan tangan",
+	run = function()
+		for _, weaponId in { "weapon_boss_a", "weapon_panic", "weapon_botnet", "weapon_sandbox" } do
+			for _, slot in Abilities.SLOTS do
+				local ability = Abilities.get(weaponId, slot) :: any
+				if ability.kind == "lob" then
+					local move = Poses.moveFor(ability.kind, slot, weaponId)
+					assert(
+						move == "launch" or move == "launch_heavy",
+						string.format("%s/%s memutar '%s'", weaponId, slot, move)
+					)
+				end
 			end
 		end
 	end,
@@ -84,7 +141,7 @@ table.insert(cases, {
 		for _, weaponId in shippedWeapons() do
 			for _, slot in Abilities.SLOTS do
 				local ability = Abilities.get(weaponId, slot) :: any
-				local move = Poses.moveFor(ability.kind, slot)
+				local move = Poses.moveFor(ability.kind, slot, weaponId)
 				local seconds = Poses.attackDuration(move)
 				assert(
 					seconds <= ability.cooldown,
@@ -208,7 +265,11 @@ table.insert(cases, {
 table.insert(cases, {
 	name = "gerakan yang memutar atau menaikkan badan mengembalikannya",
 	run = function()
-		for _, move in { "leap", "push", "spin", "support", "throw" } do
+		-- Daftarnya dulu lima gerakan yang diketik tangan, dan tiga gerakan
+		-- baru yang memakai Root tidak masuk karena tidak ada yang ingat
+		-- menambahkannya. Sekarang seluruh Poses.MOVES diperiksa: gerakan yang
+		-- tidak memakai Root dilewati sendiri oleh pemeriksaan nil di bawah.
+		for _, move in Poses.MOVES do
 			local pose = Poses.attack(move, 1)
 			local root = pose.Root
 			if root ~= nil then

@@ -472,6 +472,12 @@ Poses.MOVES = {
 	"throw",
 	"support",
 	"shoot",
+	"shoot_heavy",
+	"shoot_fast",
+	"shoot_charged",
+	"launch",
+	"launch_heavy",
+	"deploy",
 }
 
 -- Durasi tiap gerakan, dalam detik.
@@ -497,6 +503,24 @@ Poses.ATTACK_DURATION = {
 	throw = 0.52,
 	support = 0.7,
 	shoot = 0.2,
+	-- Magnum menembak tiap 0.8 detik dan pelurunya 3.4x damage Packet Rifle.
+	-- 0.34 dipilih supaya hentakannya sempat terlihat sampai habis; lebih
+	-- panjang dari itu dan dia mulai memakan jeda antar tembakan.
+	shoot_heavy = 0.34,
+	-- 0.10, dan angka ini bukan selera: Bruteforce Repeater menembak tiap
+	-- 0.11 detik. Gerakan 0.2 detik yang sekarang dipakai semua senjata api
+	-- akan dipotong di tengah SETIAP tembakan, dan yang terlihat bukan
+	-- tembakan beruntun melainkan lengan yang bergetar terus.
+	shoot_fast = 0.1,
+	-- Tembakan besar slot KEDUA, cooldown-nya 3 sampai 8 detik di keempat
+	-- senjata api. Dia panjang karena yang digambarkan bukan hentakannya
+	-- melainkan persiapannya: senjata yang ditahan sebentar sebelum meletus
+	-- adalah satu-satunya cara memberi tahu pemain lain bahwa yang keluar ini
+	-- bukan tembakan biasa.
+	shoot_charged = 0.5,
+	launch = 0.34,
+	launch_heavy = 0.6,
+	deploy = 0.65,
 } :: { [string]: number }
 
 -- Nama gerakan untuk sebuah kemampuan. Ditulis di sini, bukan di server
@@ -506,19 +530,72 @@ Poses.ATTACK_DURATION = {
 -- `bounce` memakai gerakan lempar yang sama: yang membedakan keduanya terjadi
 -- SESUDAH benda lepas dari tangan, dan badan pelemparnya tidak tahu apa-apa
 -- soal itu.
-function Poses.moveFor(kind: string, slot: string): string
+--
+-- KENAPA SENJATANYA IKUT MENENTUKAN, BUKAN CUMA `kind`
+--
+-- Sampai ada keluarga Pistol dan Granat, `kind` sendirian cukup. Dengan dua
+-- belas bentuk dia tidak lagi cukup, dan kegagalannya ada dua:
+--
+--   Tujuh kemampuan berbeda ber-`kind` "shot", dari Packet Rifle sampai
+--   Zero-Day Magnum, semuanya memutar hentakan 0.2 detik yang sama. Magnum
+--   menembak tiap 0.8 detik dengan 3.4x damage; Bruteforce Repeater menembak
+--   tiap 0.11 detik. Dua senjata yang kecepatannya tujuh kali berbeda terlihat
+--   persis sama -- dan yang lebih buruk, gerakan 0.2 detik itu TIDAK PERNAH
+--   selesai pada Repeater.
+--
+--   Sepuluh kemampuan ber-`kind` "lob" memutar lemparan tangan overhand,
+--   termasuk empat pelontar bertabung. Orang yang memegang tabung sepanjang
+--   tiga stud lalu melemparkannya seperti bola kasti bukan animasi yang
+--   kurang halus, itu animasi yang salah.
+--
+-- Jadi yang dikirim sekarang `weaponId` juga. Dia opsional: pemanggil lama
+-- yang tidak mengirimnya tetap mendapat gerakan yang sama seperti dulu.
+local LAUNCHERS: { [string]: boolean } = {
+	weapon_boss_a = true,
+	weapon_panic = true,
+	weapon_botnet = true,
+	weapon_sandbox = true,
+}
+
+local SHOT_MOVES: { [string]: string } = {
+	weapon_magnum = "shoot_heavy",
+	weapon_repeater = "shoot_fast",
+}
+
+function Poses.moveFor(kind: string, slot: string, weaponId: string?): string
 	if kind == "arc" then
 		return if slot == "light" then "arc_light" else "arc_heavy"
 	elseif kind == "bounce" then
 		return "throw"
 	elseif kind == "shot" then
-		-- Gerakan `shoot` yang sudah ada: hentakan pendek 0.2 detik, pas untuk
-		-- tembakan yang tidak punya ayunan sama sekali.
-		return "shoot"
-	elseif kind == "lob" or kind == "deploy" then
-		-- Keduanya memutar gerakan lempar. Memasang sesuatu di tanah dan
-		-- melempar granat memang gerakan tangan yang sama, dan gerakan ketiga
-		-- yang nyaris identik cuma menambah satu hal lagi yang bisa rusak.
+		-- Slot kedua selalu tembakan besar, senjatanya apa pun: di keempat
+		-- senjata api slot itu ber-cooldown 3 detik ke atas, dan kemampuan
+		-- yang cuma bisa dipakai sekali tiap beberapa detik harus terlihat
+		-- berbeda dari yang bisa ditahan terus.
+		if slot == "heavy" then
+			return "shoot_charged"
+		end
+		-- Packet Rifle dan Honeypot tetap memakai hentakan sedang yang sudah
+		-- ada; cuma dua senjata yang punya hentakannya sendiri, dan keduanya
+		-- karena kecepatan tembaknya memaksa.
+		local own = if weaponId ~= nil then SHOT_MOVES[weaponId] else nil
+		return if own ~= nil then own else "shoot"
+	elseif kind == "deploy" then
+		-- Memasang perangkat di tanah. Dulu ini memutar lemparan, dan itu
+		-- membuang satu-satunya isyarat bahwa yang dipasang TINGGAL di tempat.
+		return "deploy"
+	elseif kind == "lob" then
+		-- Lontaran dari tabung, atau lemparan tangan? Yang menentukan bukan
+		-- kemampuannya tapi benda yang dipegang: pistol melempar granat dengan
+		-- tangan, pelontar menembakkannya.
+		if weaponId ~= nil and LAUNCHERS[weaponId] then
+			-- Kernel Panic selalu berat: itu seluruh identitasnya. Tiga
+			-- pelontar lain memakai lontaran berat cuma di slot kedua.
+			if weaponId == "weapon_panic" or slot == "heavy" then
+				return "launch_heavy"
+			end
+			return "launch"
+		end
 		return "throw"
 	elseif Poses.ATTACK_DURATION[kind] ~= nil then
 		return kind
@@ -580,8 +657,19 @@ local function arcPose(t: number, heavy: boolean): Pose
 	-- Ayunan 180 derajat yang pinggangnya saja yang berputar membuat kaki
 	-- tetap menghadap depan sementara dada menghadap samping, dan itu terbaca
 	-- sebagai badan yang terpelintir, bukan sebagai ayunan bertenaga.
+	-- Putaran badan DIKEMBALIKAN di seperlima terakhir. Tanpa ini ayunan
+	-- berat berakhir dengan seluruh badan masih terputar 36 derajat, dan
+	-- karena lapisan serangan berhenti seketika di t=1, yang menarik badan
+	-- kembali lurus cuma peredam di CharacterAnimatorController -- terlihat
+	-- sebagai pemain yang berputar sendiri sesudah ayunannya selesai.
+	--
+	-- Ini cacat lama, bukan bagian keluarga Pistol dan Granat. Ketahuan waktu
+	-- test "gerakan yang memutar badan mengembalikannya" diperluas dari lima
+	-- gerakan yang diketik tangan ke seluruh Poses.MOVES.
+	local recover = 1 - seg(t, 0.8, 1)
+
 	return {
-		Root = j(0, (0.5 * raise - 0.62 * strike) * SWING_SIGN, 0, -0.32 * raise),
+		Root = j(0, (0.5 * raise - 0.62 * strike * recover) * SWING_SIGN, 0, -0.32 * raise),
 		RightShoulder = j((-2 * raise + 1.75 * strike) * SWING_SIGN, 0, 0.25 + 0.5 * raise),
 		RightElbow = j((1.75 * raise + 0.1) * SWING_SIGN, 0, 0),
 		LeftShoulder = j((-1.1 * raise - 0.3 * strike) * SWING_SIGN, 0, -0.25 - 0.3 * raise),
@@ -704,6 +792,150 @@ end
 -- Sesudah lepas, tangannya tetap meneruskan ayunan ke seberang badan. Gerakan
 -- yang berhenti tepat di titik lepas terbaca seperti rem, bukan seperti
 -- lemparan.
+-- Hentakan senapan besar. Bentuknya sama dengan `shoot` -- naik cepat, turun
+-- pelan -- tapi semua angkanya dikalikan, dan satu hal ditambahkan yang tidak
+-- dipunyai hentakan kecil: BADAN ikut mundur. Itu yang membedakan senjata yang
+-- menendang dari senjata yang berdecit.
+local function shootHeavyPose(t: number): Pose
+	-- Puncaknya lebih awal daripada `shoot` (0.18 lawan 0.25) dan turunnya
+	-- lebih lama. Senjata berat menendang lebih cepat daripada yang ringan,
+	-- yang lama justru pulihnya.
+	local kick = if t < 0.18 then t / 0.18 else 1 - (t - 0.18) / 0.82
+	local settle = seg(t, 0.35, 1)
+
+	return {
+		-- Laras terangkat 0.62 radian, dua kali lipat `shoot`. Di senjata
+		-- sepanjang 3 stud itu memindahkan moncongnya hampir satu stud ke atas.
+		RightShoulder = j((-1.2 - 0.62 * kick) * SWING_SIGN, 0, 0.2),
+		RightElbow = j((0.5 + 0.5 * kick) * SWING_SIGN, 0, 0),
+		-- Tangan kiri menahan pergelangan kanan, jadi dia ikut naik hampir
+		-- sebanyak yang kanan. Tangan kiri yang diam saat yang kanan tersentak
+		-- terbaca sebagai dua lengan yang tidak saling kenal.
+		LeftShoulder = j((-1.1 - 0.5 * kick) * SWING_SIGN, 0, -0.38),
+		LeftElbow = j((0.8 + 0.4 * kick) * SWING_SIGN, 0, 0),
+		Waist = j(-0.06 - 0.3 * kick + 0.04 * settle, 0, 0),
+		Neck = j(0.08 + 0.22 * kick, 0, 0),
+		Root = j(0, 0, 0, -0.12 * kick),
+	}
+end
+
+-- Hentakan senapan serbu. Cuma 0.10 detik, jadi seluruh gerakannya harus
+-- selesai dalam enam frame pada 60 fps. Yang tersisa pada durasi sependek itu
+-- cuma satu hal: getaran laras. Badan sengaja TIDAK ikut -- pada 0.11 detik
+-- per tembakan, badan yang ikut bergerak tiap kali akan terlihat kejang.
+local function shootFastPose(t: number): Pose
+	local kick = if t < 0.3 then t / 0.3 else 1 - (t - 0.3) / 0.7
+
+	return {
+		RightShoulder = j((-1.28 - 0.14 * kick) * SWING_SIGN, 0, 0.16),
+		RightElbow = j((0.58 + 0.1 * kick) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((-1.18 - 0.1 * kick) * SWING_SIGN, 0, -0.44),
+		LeftElbow = j((0.88 + 0.08 * kick) * SWING_SIGN, 0, 0),
+		Waist = j(-0.08 - 0.03 * kick, 0, 0),
+		Neck = j(0.1, 0, 0),
+	}
+end
+
+-- Pelontar yang ditembakkan dari bahu, dan ini gerakan yang sebelumnya TIDAK
+-- ADA: `lob` dan `deploy` dua-duanya memutar lemparan tangan. Fork Bomb,
+-- Kernel Panic, Botnet Scatter, dan Sandbox Charge semuanya pelontar bertabung,
+-- dan pemain yang melihat rekannya melempar granat overhand sambil memegang
+-- tabung sepanjang tiga stud melihat dua benda yang tidak nyambung.
+--
+-- Bedanya dengan lemparan ada pada arahnya: lemparan berputar di bidang
+-- samping, peluncuran bergerak di garis maju-mundur. Tidak ada tarikan ke
+-- belakang sama sekali -- yang dilontarkan sudah ada di dalam tabung.
+-- Tembakan besar: tahan dulu, baru lepas. Bentuknya kebalikan dari ketiga
+-- hentakan lain -- di sana tendangan datang di awal dan sisanya pemulihan, di
+-- sini dua pertiga klip habis SEBELUM apa pun terjadi.
+--
+-- Itu yang membuatnya terbaca sebagai tembakan yang mahal, dan itu juga alasan
+-- gerakan ini tidak dipakai di slot pertama: menahan setengah detik sebelum
+-- tiap tembakan akan terasa seperti game yang lag.
+local function shootChargedPose(t: number): Pose
+	-- Mengunci badan: bahu turun sedikit, siku merapat, kepala menunduk ke
+	-- garis bidik.
+	local brace = seg(t, 0, 0.45) * (1 - seg(t, 0.78, 1))
+	local hold = seg(t, 0.45, 0.6)
+	local fire = if t < 0.66 then seg(t, 0.6, 0.66) else 1 - seg(t, 0.66, 1)
+	-- Getaran halus selama menahan. Tanpa ini setengah detik pertama terlihat
+	-- seperti animasi yang macet, bukan seperti orang yang sedang menahan.
+	local tremor = math.sin(t * 46) * 0.012 * hold * (1 - fire)
+
+	return {
+		RightShoulder = j((-1.3 - 0.08 * brace - 0.8 * fire + tremor) * SWING_SIGN, 0, 0.14),
+		RightElbow = j((0.52 + 0.14 * brace + 0.55 * fire) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((-1.2 - 0.1 * brace - 0.6 * fire) * SWING_SIGN, 0, -0.34),
+		LeftElbow = j((0.82 + 0.16 * brace + 0.45 * fire) * SWING_SIGN, 0, 0),
+		-- Condong ke DEPAN saat menahan, terlempar ke BELAKANG saat lepas.
+		-- Pembalikan arah itu yang membawa seluruh tenaganya.
+		Waist = j(0.16 * brace - 0.46 * fire, 0, 0),
+		Neck = j(-0.14 * brace + 0.3 * fire, 0, 0),
+		Root = j(0, 0, 0, -0.1 * brace - 0.16 * fire),
+	}
+end
+
+local function launchBase(t: number, power: number): Pose
+	-- Moncong diangkat lebih dulu (lontaran memang melengkung), baru
+	-- tendangannya datang.
+	-- `aim` naik lalu LURUH lagi di sepertiga terakhir. Tanpa peluruhan itu
+	-- dia bertahan di 1 sampai t=1, dan badan pemain berakhir 0.1 stud lebih
+	-- rendah daripada saat dia mulai -- selisih yang dibayar dengan sentakan
+	-- satu frame begitu klipnya habis.
+	local aim = seg(t, 0, 0.3) * (1 - seg(t, 0.7, 1))
+	local fire = if t < 0.38 then seg(t, 0.3, 0.38) else 1 - seg(t, 0.38, 1)
+	local hold = seg(t, 0.3, 0.55) * (1 - seg(t, 0.72, 1))
+
+	return {
+		-- Negatif = lengan naik. Membidik ke atas 0.35 radian, lalu tendangan
+		-- menambah lagi sebanyak `power`.
+		RightShoulder = j((-1.05 - 0.35 * aim - 0.45 * power * fire) * SWING_SIGN, 0, 0.22),
+		RightElbow = j((0.62 + 0.2 * aim + 0.3 * power * fire) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((-1.0 - 0.3 * aim - 0.3 * power * fire) * SWING_SIGN, 0, -0.4),
+		LeftElbow = j((0.9 + 0.25 * aim) * SWING_SIGN, 0, 0),
+		-- Badan mundur, bukan maju. Inilah satu-satunya gerakan serangan di
+		-- game ini yang mendorong pemainnya ke BELAKANG.
+		Waist = j(-0.1 * aim - 0.34 * power * fire + 0.06 * hold, 0, 0),
+		Neck = j(0.12 * aim + 0.2 * power * fire, 0, 0),
+		Root = j(0, 0, 0, -0.1 * aim - 0.18 * power * fire),
+	}
+end
+
+local function launchPose(t: number): Pose
+	return launchBase(t, 0.7)
+end
+
+local function launchHeavyPose(t: number): Pose
+	return launchBase(t, 1.25)
+end
+
+-- Memasang sesuatu di tanah. Ini juga gerakan yang sebelumnya tidak ada:
+-- Pasang Honeypot, Command and Control, dan Sandbox semuanya memutar lemparan,
+-- padahal ketiganya MENARUH benda yang tinggal di tempat.
+--
+-- Perbedaan yang membawa seluruh maknanya cuma satu, dan dia bukan di tangan:
+-- pemainnya JONGKOK. Tangan yang turun sambil badan tetap tegak terbaca
+-- sebagai menjatuhkan sesuatu; badan yang ikut turun terbaca sebagai menaruh.
+local function deployPose(t: number): Pose
+	local down = seg(t, 0, 0.35)
+	local place = seg(t, 0.35, 0.55)
+	local up = seg(t, 0.62, 1)
+	local low = (down - up)
+
+	return {
+		-- Lengan turun ke depan-bawah, hampir lurus di titik menaruh.
+		RightShoulder = j((-0.95 + 0.75 * low + 0.2 * place) * SWING_SIGN, 0, 0.16 - 0.1 * low),
+		RightElbow = j((0.7 - 0.45 * low) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((-0.9 + 0.5 * low) * SWING_SIGN, 0, -0.36),
+		LeftElbow = j((0.85 - 0.2 * low) * SWING_SIGN, 0, 0),
+		-- Membungkuk ke depan, lalu tegak lagi.
+		Waist = j(0.5 * low, 0, 0),
+		Neck = j(-0.3 * low, 0, 0),
+		-- Turun 0.75 stud: jongkok, bukan membungkuk saja.
+		Root = j(0, 0, 0, -0.75 * low),
+	}
+end
+
 local function throwPose(t: number): Pose
 	local wind = seg(t, 0, 0.3)
 	local whip = seg(t, 0.3, 0.42)
@@ -799,6 +1031,12 @@ local MOVE_POSES: { [string]: (number) -> Pose } = {
 	throw = throwPose,
 	support = supportPose,
 	shoot = shootPose,
+	shoot_heavy = shootHeavyPose,
+	shoot_fast = shootFastPose,
+	shoot_charged = shootChargedPose,
+	launch = launchPose,
+	launch_heavy = launchHeavyPose,
+	deploy = deployPose,
 }
 
 -- `t` dijepit di sini, sama seperti `amp` di `solve`: pemanggil yang salah

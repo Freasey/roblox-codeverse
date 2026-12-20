@@ -290,34 +290,179 @@ local function makeFx(name: string, size: Vector3, cf: CFrame, color: Color3): B
 	return part
 end
 
-local function spawnMuzzleFlash(origin: CFrame)
-	local flash =
-		makeFx("MuzzleFlash", Vector3.new(1.1, 1.1, 1.1), origin, Color3.fromRGB(255, 226, 150))
+local FLASH_WHITE = Color3.fromRGB(255, 226, 150)
+
+-- Warna aksen senjatanya, dibaca dari potongan Neon pertama di
+-- `WeaponVisuals`. Itu bukan kerapian: sejak 20 Desember 2026 warna aksen
+-- adalah PENANDA PERAN -- oranye damage, biru speed, hijau bertahan -- jadi
+-- kilatan yang memakai warna yang sama membuat peran rekan setim terbaca dari
+-- tembakannya, bukan cuma dari senjatanya saat dia diam.
+--
+-- Bentuk dasar tidak punya potongan Neon sama sekali, dan untuk mereka
+-- fungsi ini mengembalikan nil: kilatannya tetap putih hangat seperti dulu.
+local function accentOf(weaponId: string?): Color3?
+	if type(weaponId) ~= "string" then
+		return nil
+	end
+	local visual = WeaponVisuals.get(weaponId)
+	if visual == nil then
+		return nil
+	end
+	for _, piece in visual.pieces do
+		if piece.material == "Neon" then
+			return piece.color
+		end
+	end
+	return nil
+end
+
+local function spawnMuzzleFlash(origin: CFrame, scale: number, tint: Color3?)
+	local size = 1.1 * scale
+	local flash = makeFx("MuzzleFlash", Vector3.new(size, size, size), origin, tint or FLASH_WHITE)
 	flash.Transparency = 0.1
 	Debris:AddItem(flash, FLASH_LIFETIME + 0.02)
 	fadeOut(flash, FLASH_LIFETIME, 0.1)
 
 	local light = Instance.new("PointLight")
-	light.Brightness = 4
-	light.Range = 14
-	light.Color = Color3.fromRGB(255, 220, 150)
+	light.Brightness = 4 * scale
+	light.Range = 14 * scale
+	light.Color = tint or Color3.fromRGB(255, 220, 150)
 	light.Parent = flash
 end
 
-local function spawnTracer(origin: CFrame, length: number)
+local function spawnTracer(origin: CFrame, length: number, thickness: number?)
 	-- Satu Part panjang dan tipis, bukan proyektil yang benar-benar terbang.
 	-- Peluru yang terbang perlu simulasi tiap frame dan akan tertinggal di
 	-- belakang damage yang sudah diterapkan server seketika, pemain akan
 	-- melihat musuh mati sebelum pelurunya sampai.
+	local gauge = thickness or 0.14
 	local tracer = makeFx(
 		"Tracer",
-		Vector3.new(0.14, 0.14, length),
+		Vector3.new(gauge, gauge, length),
 		origin * CFrame.new(0, 0, -length / 2),
 		Color3.fromRGB(180, 235, 255)
 	)
 	tracer.Transparency = 0.25
 	Debris:AddItem(tracer, TRACER_LIFETIME + 0.02)
 	fadeOut(tracer, TRACER_LIFETIME, 0.25)
+end
+
+-- Pelontar tidak menembakkan peluru, jadi dia tidak boleh menggambar garis
+-- lurus sepanjang 70 stud. Yang digambar di sini gumpalan pendek di moncong
+-- plus cincin tekanan yang melebar -- dua hal yang bilang "sesuatu yang berat
+-- baru saja keluar pelan" dan bukan "sesuatu yang cepat baru saja lewat".
+--
+-- Tanpa ini keempat pelontar memakai tracer senapan, dan granat yang
+-- melengkung pelan ke udara didahului garis lurus yang sampai ke seberang
+-- arena seketika. Dua-duanya terlihat, dan yang satu membantah yang lain.
+local function spawnLaunchBloom(origin: CFrame, power: number, tint: Color3?)
+	local bloom = makeFx(
+		"LaunchBloom",
+		Vector3.new(1.5 * power, 1.5 * power, 1.9 * power),
+		origin * CFrame.new(0, 0, -0.6 * power),
+		tint or FLASH_WHITE
+	)
+	bloom.Transparency = 0.25
+	Debris:AddItem(bloom, 0.2)
+	fadeOut(bloom, 0.18, 0.25)
+
+	local light = Instance.new("PointLight")
+	light.Brightness = 3 * power
+	light.Range = 16 * power
+	light.Color = tint or FLASH_WHITE
+	light.Parent = bloom
+
+	-- Cincin tekanan: pipih, tegak lurus moncong, hidup lebih lama daripada
+	-- kilatannya. Dia yang memberi kesan dorongan, bukan letupan.
+	local ring = makeFx(
+		"LaunchRing",
+		Vector3.new(2.6 * power, 2.6 * power, 0.18),
+		origin * CFrame.new(0, 0, -0.3),
+		tint or FLASH_WHITE
+	)
+	ring.Transparency = 0.55
+	Debris:AddItem(ring, 0.3)
+	fadeOut(ring, 0.26, 0.55)
+end
+
+-- Memasang perangkat: tidak ada kilatan sama sekali, dan itu disengaja.
+-- Kilatan berarti sesuatu keluar dengan cepat; yang terjadi di sini justru
+-- sebaliknya. Yang digambar tanda di TANAH, karena di situlah benda itu akan
+-- tinggal, dan karena tanda di tanah adalah satu-satunya efek di game ini yang
+-- bisa dilihat rekan setim sesudah animasinya selesai.
+local function spawnDeployMark(origin: CFrame, tint: Color3?)
+	local ground = origin * CFrame.new(0, 0, -2.2)
+	local mark = makeFx(
+		"DeployMark",
+		Vector3.new(3.4, 0.12, 3.4),
+		CFrame.new(ground.Position.X, ground.Position.Y - 2.2, ground.Position.Z),
+		tint or Color3.fromRGB(120, 235, 180)
+	)
+	mark.Transparency = 0.5
+	Debris:AddItem(mark, 0.75)
+	fadeOut(mark, 0.7, 0.5)
+end
+
+-- Tembakan besar: bola yang membesar di moncong selama 0.3 detik, baru
+-- kilatannya. Ini satu-satunya efek di berkas ini yang MENGIKUTI tangan tiap
+-- frame, dan itu terpaksa: setengah detik cukup lama untuk pemain berbalik,
+-- dan bola yang menggantung diam di udara sementara senjatanya sudah pindah
+-- terbaca sebagai benda yang ditinggalkan.
+--
+-- Waktunya 0.3 dari 0.5 detik gerakan `shoot_charged`, jadi kilatannya jatuh
+-- tepat saat badan pemainnya terlempar ke belakang.
+local CHARGE_SECONDS = 0.3
+
+local function spawnChargedShot(hand: BasePart, muzzle: Vector3, tint: Color3?, mine: boolean)
+	local orb = makeFx(
+		"ChargeOrb",
+		Vector3.new(0.3, 0.3, 0.3),
+		hand.CFrame * CFrame.new(muzzle),
+		tint or FLASH_WHITE
+	)
+	orb.Transparency = 0.35
+
+	local light = Instance.new("PointLight")
+	light.Brightness = 1
+	light.Range = 8
+	light.Color = tint or FLASH_WHITE
+	light.Parent = orb
+
+	local elapsed = 0
+	local connection: RBXScriptConnection? = nil
+	connection = RunService.RenderStepped:Connect(function(dt: number)
+		elapsed += dt
+		-- Tangan bisa hilang di tengah isian: pemain mati, atau karakternya
+		-- diganti. Dua-duanya harus memutus sambungan, bukan melempar error
+		-- tiap frame sampai akhir match.
+		if hand.Parent == nil or orb.Parent == nil then
+			if connection ~= nil then
+				connection:Disconnect()
+			end
+			orb:Destroy()
+			return
+		end
+
+		local ratio = math.clamp(elapsed / CHARGE_SECONDS, 0, 1)
+		local origin = hand.CFrame * CFrame.new(muzzle)
+		orb.CFrame = origin
+		local size = 0.3 + 0.75 * ratio * ratio
+		orb.Size = Vector3.new(size, size, size)
+		orb.Transparency = 0.35 - 0.3 * ratio
+		light.Brightness = 1 + 4 * ratio
+
+		if ratio >= 1 then
+			if connection ~= nil then
+				connection:Disconnect()
+			end
+			orb:Destroy()
+			spawnMuzzleFlash(origin, 2, tint)
+			spawnTracer(origin, 110, 0.32)
+			if mine then
+				CameraController.shake(0.16)
+			end
+		end
+	end)
 end
 
 local function spawnSwingArc(origin: CFrame)
@@ -351,6 +496,11 @@ local function onAttackSeq(character: Model)
 
 	local weaponId = character:GetAttribute("Weapon")
 	local kind = character:GetAttribute("WeaponKind")
+	-- Gerakan yang sedang diputar, dipilih server lewat `Poses.moveFor`.
+	-- Efeknya dibaca dari sini dan BUKAN disimpulkan ulang dari kemampuan:
+	-- dua tempat yang menyimpulkan hal yang sama dari bahan yang sama adalah
+	-- dua tempat yang suatu hari akan menyimpulkan berbeda.
+	local move = character:GetAttribute("AttackMove")
 
 	local muzzle = Vector3.new(0, 0, -2)
 	if type(weaponId) == "string" then
@@ -362,18 +512,49 @@ local function onAttackSeq(character: Model)
 
 	local origin = hand.CFrame * CFrame.new(muzzle)
 
-	if kind == "ranged" then
-		spawnMuzzleFlash(origin)
+	local mine = character == localPlayer.Character
+	local tint = accentOf(if type(weaponId) == "string" then weaponId else nil)
+
+	if move == "deploy" then
+		spawnDeployMark(origin, tint)
+		-- Tanpa guncangan: memasang sesuatu dengan hati-hati adalah satu-satunya
+		-- tindakan di game ini yang tidak menghentak.
+	elseif move == "launch" or move == "launch_heavy" then
+		local power = if move == "launch_heavy" then 1.35 else 1
+		spawnLaunchBloom(origin, power, tint)
+		if mine then
+			CameraController.shake(0.05 * power)
+		end
+	elseif move == "shoot_charged" then
+		spawnChargedShot(hand, muzzle, tint, mine)
+	elseif move == "shoot_heavy" then
+		spawnMuzzleFlash(origin, 1.7, tint)
+		spawnTracer(origin, 90, 0.26)
+		if mine then
+			CameraController.shake(0.11)
+		end
+	elseif move == "shoot_fast" then
+		-- Sengaja jauh lebih kecil daripada hentakan sedang. Pada 0.11 detik
+		-- per tembakan, kilatan seukuran Packet Rifle menyatu jadi satu nyala
+		-- yang tidak pernah padam, dan layar yang berguncang tiap kali akan
+		-- membuat pemainnya tidak bisa membidik sama sekali.
+		spawnMuzzleFlash(origin, 0.65, tint)
+		spawnTracer(origin, 55, 0.09)
+		if mine then
+			CameraController.shake(0.012)
+		end
+	elseif kind == "ranged" then
+		spawnMuzzleFlash(origin, 1, tint)
 		spawnTracer(origin, 70)
 		-- Guncangan kecil hanya untuk pemain yang menembak sendiri. Layar yang
 		-- ikut berguncang tiap kali rekan setim menembak akan bergetar terus
 		-- sepanjang wave.
-		if character == localPlayer.Character then
+		if mine then
 			CameraController.shake(0.045)
 		end
 	else
 		spawnSwingArc(origin)
-		if character == localPlayer.Character then
+		if mine then
 			CameraController.shake(0.03)
 		end
 	end

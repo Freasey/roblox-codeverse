@@ -928,7 +928,7 @@ local function onUse(player: Player, rawSlot: unknown, rawDirection: unknown, ra
 		-- aturannya, dan salinan kedua itu yang suatu hari akan memutar ayunan
 		-- ringan untuk lompat-hantam tanpa ada yang bisa menebak kenapa.
 		character:SetAttribute("AttackSlot", slot)
-		character:SetAttribute("AttackMove", Poses.moveFor(ability.kind, slot))
+		character:SetAttribute("AttackMove", Poses.moveFor(ability.kind, slot, weaponId))
 
 		local sequence = character:GetAttribute("AttackSeq")
 		character:SetAttribute("AttackSeq", if type(sequence) == "number" then sequence + 1 else 1)
