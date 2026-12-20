@@ -511,6 +511,15 @@ function Poses.moveFor(kind: string, slot: string): string
 		return if slot == "light" then "arc_light" else "arc_heavy"
 	elseif kind == "bounce" then
 		return "throw"
+	elseif kind == "shot" then
+		-- Gerakan `shoot` yang sudah ada: hentakan pendek 0.2 detik, pas untuk
+		-- tembakan yang tidak punya ayunan sama sekali.
+		return "shoot"
+	elseif kind == "lob" or kind == "deploy" then
+		-- Keduanya memutar gerakan lempar. Memasang sesuatu di tanah dan
+		-- melempar granat memang gerakan tangan yang sama, dan gerakan ketiga
+		-- yang nyaris identik cuma menambah satu hal lagi yang bisa rusak.
+		return "throw"
 	elseif Poses.ATTACK_DURATION[kind] ~= nil then
 		return kind
 	end

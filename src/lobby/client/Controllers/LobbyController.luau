@@ -51,6 +51,7 @@ local Types = require(Shared.Modules.Types)
 local Remotes = require(Shared.Remotes)
 local Weapons = require(Shared.Modules.Weapons)
 local Abilities = require(Shared.Modules.Abilities)
+local Families = require(Shared.Modules.Families)
 local FormRules = require(Shared.Modules.FormRules)
 local WeaponLore = require(Shared.Modules.WeaponLore)
 
@@ -59,6 +60,7 @@ local Icons = require(Common.Icons)
 local MenuKit = require(Common.MenuKit)
 local ProfileStore = require(Common.ProfileStore)
 local WeaponViewport = require(Common.WeaponViewport)
+local WeaponVisuals = require(Shared.Modules.WeaponVisuals)
 
 local MenuController = require(script.Parent.MenuController)
 
@@ -76,16 +78,19 @@ local MAIN_WIDTH = CONTENT_WIDTH - DETAIL_WIDTH - PANEL_GAP
 -- tiap kali client dibuka.
 -- Senjata yang ditawarkan di Loadout.
 --
--- Packet Rifle dan Fork Bomb SENGAJA tidak ada di sini sekarang. Keduanya
--- masih utuh di `Weapons.luau` -- definisi, alur, harga, resep -- tapi arena
--- tidak lagi membaca senjata dari data pemain: senjata di sana lahir dari lima
--- pilihan stat (`FormRules`), dan keluarga Wrench satu-satunya yang punya
--- kemampuan untuk sistem itu.
+-- Ketiganya kembali, dan sekarang pilihannya BERARTI.
 --
--- Menampilkannya sebagai kartu yang bisa dipakai berarti menjanjikan sesuatu
--- yang tidak akan terjadi: pemain memilih Packet Rifle, berangkat, lalu
--- memegang wrench tanpa satu pun pesan.
-local WEAPON_ORDER = { "weapon_starter" }
+-- Sebelum ini cuma ada satu kartu. Alasannya bukan selera: arena tidak lagi
+-- membaca senjata dari data pemain, senjata di sana lahir dari lima pilihan
+-- stat, dan waktu itu cuma keluarga Wrench yang punya kemampuan untuk sistem
+-- itu. Menampilkan Packet Rifle sebagai kartu yang bisa dipakai berarti
+-- menjanjikan sesuatu yang tidak akan terjadi: pemain memilihnya, berangkat,
+-- lalu memegang wrench tanpa satu pun pesan.
+--
+-- Sekarang ketiganya adalah PANGKAL KELUARGA (`Families.luau`), masing-masing
+-- dengan empat kemampuannya sendiri dan tiga bentuk wave 5-nya sendiri. Jadi
+-- janji yang dulu tidak bisa ditepati sekarang ditepati seluruhnya.
+local WEAPON_ORDER = { "weapon_starter", "weapon_ranged", "weapon_boss_a" }
 
 local CARD_WIDTH = (MAIN_WIDTH - 48 - 28) // 3
 local CARD_HEIGHT = 232
@@ -157,6 +162,10 @@ type EvoCard = {
 
 local evoModal: MenuKit.Modal? = nil
 local evoCards: { [string]: EvoCard } = {}
+-- Baris di bawah judul modal Evolusi. Disimpan karena isinya menyebut nama
+-- senjata pangkal keluarga yang sedang dipilih, jadi dia ikut berubah tiap
+-- pemain berpindah kartu di Loadout.
+local evoSubtitle: TextLabel? = nil
 local detailName: TextLabel? = nil
 local detailBlurb: TextLabel? = nil
 local statDamage: StatRow? = nil
@@ -560,9 +569,15 @@ local EVO_CARDS_TOP = 96
 local EVO_CLOSE_HEIGHT = 44
 local EVO_HEIGHT = EVO_CARDS_TOP + EVO_CARD_HEIGHT + 16 + EVO_CLOSE_HEIGHT + EVO_PAD * 2
 
+-- Kartu dibangun KOSONG, dan isinya dipasang `refreshEvoCards`.
+--
+-- Dulu `formId` dibaca di sini, sekali, saat modal dibuat. Itu benar selama
+-- cuma ada satu keluarga senjata. Begitu ada tiga, bentuk yang harus
+-- ditampilkan bergantung pada keluarga yang sedang dipilih pemain di Loadout,
+-- dan pemain mengganti pilihan itu SESUDAH modal ini dibangun. Kartu yang
+-- membaca sekali di awal akan terus memamerkan tiga bentuk Wrench kepada orang
+-- yang sudah memilih Granat, tanpa satu pun error.
 local function buildEvoCard(parent: Instance, stat: string, index: number): EvoCard
-	local formId = FormRules.FORM_OF[stat]
-
 	local card = MenuKit.card(parent, "Evo" .. stat)
 	card.Position = UDim2.fromOffset((index - 1) * (EVO_CARD_WIDTH + EVO_CARD_GAP), EVO_CARDS_TOP)
 	card.Size = UDim2.fromOffset(EVO_CARD_WIDTH, EVO_CARD_HEIGHT)
@@ -575,7 +590,6 @@ local function buildEvoCard(parent: Instance, stat: string, index: number): EvoC
 	holder.Size = UDim2.fromOffset(100, 100)
 	holder.Parent = card
 	local view = WeaponViewport.new(holder, 100)
-	WeaponViewport.setWeapon(view, formId)
 
 	local name = MenuKit.heading(card, "Name", "")
 	name.Position = UDim2.fromOffset(0, 120)
@@ -614,8 +628,9 @@ local function buildEvoModal(stage: Frame)
 	local sub = MenuKit.sub(
 		modal.panel,
 		"Sub",
-		"Patch Wrench tidak bertahan sampai akhir. Peningkatan yang kamu pilih berulang kali di arena yang memutuskan dia jadi apa."
+		"Senjata pertamamu tidak bertahan sampai akhir. Peningkatan yang kamu pilih berulang kali di arena yang memutuskan dia jadi apa."
 	)
+	evoSubtitle = sub
 	sub.Position = UDim2.fromOffset(0, 36)
 	sub.Size = UDim2.new(1, 0, 0, 40)
 	sub.TextWrapped = true
@@ -638,10 +653,37 @@ local function refreshEvoCards()
 	local data = ProfileStore.get()
 	local used = if data ~= nil then (data :: any).formsUsed else nil
 
+	-- Keluarga yang sedang dipilih, dibaca dari senjata yang dipakai pemain.
+	-- Tiga kartu di bawah ini adalah tiga bentuk KELUARGA ITU, bukan tiga bentuk
+	-- yang sama untuk semua orang.
+	local family = Families.ofOrDefault(if data ~= nil then data.equippedWeapon else "")
+
+	local label = evoSubtitle
+	if label ~= nil then
+		local def = Families.get(family)
+		label.Text = string.format(
+			"%s tidak bertahan sampai akhir. Peningkatan yang kamu pilih berulang kali di arena yang memutuskan dia jadi apa.",
+			Abilities.nameOf(if def ~= nil then def.starter else "weapon_starter")
+		)
+	end
+
 	for stat, card in evoCards do
-		local formId = FormRules.FORM_OF[stat]
+		local formId = Families.formFor(family, stat)
+		if formId == nil then
+			continue
+		end
 		local unlocked = type(used) == "table" and used[formId] == true
 
+		-- Bentuk yang belum punya model menampilkan model pangkal keluarganya,
+		-- bukan kartu kosong. Alasan yang sama dengan cadangan di WeaponService:
+		-- kartu kosong terbaca sebagai layar yang rusak, bukan sebagai model yang
+		-- belum dibuat. Enam bentuk Pistol dan Granat memang belum punya model
+		-- hari ini (`docs/DESAIN_MODEL_PISTOL_GRANAT.md`).
+		local shownId = formId
+		if WeaponVisuals.get(shownId) == nil then
+			shownId = Families.starterOf(family)
+		end
+		WeaponViewport.setWeapon(card.view, shownId)
 		WeaponViewport.setSilhouette(card.view, not unlocked)
 
 		local entry = WeaponLore.get(formId)

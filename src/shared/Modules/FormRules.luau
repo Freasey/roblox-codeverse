@@ -227,9 +227,28 @@ end
 -- pilihannya bermakna: pilihan permanen yang akibatnya disembunyikan bukan
 -- pilihan, itu undian.
 function FormRules.formFor(picks: Picks): string?
+	local stat = FormRules.winningStat(picks)
+	if stat == nil then
+		return nil
+	end
+	return FormRules.FORM_OF[stat]
+end
+
+-- Stat yang sudah menyentuh batas, atau nil kalau belum ada.
+--
+-- Dipisahkan dari `formFor` begitu keluarga senjata bertambah dari satu jadi
+-- tiga: aritmetika "stat mana yang menang" tetap milik file ini dan tetap
+-- dijaga 243 urutan di unit test, sementara "stat itu jadi senjata apa"
+-- berpindah ke `Families.luau` karena jawabannya sekarang bergantung pada
+-- keluarga yang dipilih pemain di lobby.
+--
+-- `formFor` sengaja dibiarkan hidup di atas fungsi ini, bukan dihapus. Dia
+-- masih benar untuk keluarga Wrench, dan menghapusnya berarti mengubah unit
+-- test aritmetika yang justru tidak boleh ikut berubah saat keluarga ditambah.
+function FormRules.winningStat(picks: Picks): Stat?
 	for _, stat in STATS do
 		if FormRules.countOf(picks, stat) >= FormRules.MAX_PER_STAT then
-			return FormRules.FORM_OF[stat]
+			return stat
 		end
 	end
 	return nil

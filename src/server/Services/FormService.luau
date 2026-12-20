@@ -31,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Abilities = require(Shared.Modules.Abilities)
 local Config = require(Shared.Config)
+local Families = require(Shared.Modules.Families)
 local FormRules = require(Shared.Modules.FormRules)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
@@ -63,6 +64,28 @@ type Entry = {
 local entries: { [number]: Entry } = {}
 local started = false
 
+-- Keluarga senjata pemain, dari pilihan loadout-nya di lobby.
+--
+-- Disuntik dari `init.server.luau`, bukan di-require dari PlayerDataService,
+-- dengan alasan yang sama dengan suntikan di CombatService: service ini sudah
+-- bergantung ke MatchService, dan menambahkan ketergantungan ke data pemain
+-- akan menutup lingkaran require-nya.
+--
+-- Bawaannya keluarga default, bukan nil: pemain yang datanya belum termuat
+-- tetap harus lahir memegang senjata, dan "belum tahu keluarganya" adalah
+-- keadaan normal selama beberapa detik pertama, bukan kesalahan.
+local familySource: (number) -> string = function(_userId: number)
+	return Families.DEFAULT
+end
+
+function FormService.setFamilySource(fn: (number) -> string)
+	familySource = fn
+end
+
+function FormService.familyOf(userId: number): string
+	return familySource(userId)
+end
+
 -- Dua panggilan `ChooseStat` per detik sudah jauh di atas kebutuhan manusia
 -- yang menekan satu dari tiga tombol sekali per wave.
 local limiter = RateLimit.newRegistry({ ChooseStat = 2 }, 2)
@@ -93,9 +116,9 @@ end
 function FormService.weaponIdFor(userId: number): string
 	local entry = entries[userId]
 	if entry == nil then
-		return "weapon_starter"
+		return Families.starterOf(familySource(userId))
 	end
-	return entry.formId or "weapon_starter"
+	return entry.formId or Families.starterOf(familySource(userId))
 end
 
 function FormService.bonusesFor(userId: number): FormRules.Bonuses
@@ -171,7 +194,7 @@ local function broadcastTo(player: Player)
 		-- Bentuk yang sedang dia tuju, SEBELUM dia sampai ke sana. Bukan
 		-- kebocoran: pilihan permanen yang akibatnya disembunyikan bukan
 		-- pilihan, itu undian.
-		headingTo = FormRules.formFor(entry.picks),
+		headingTo = Families.headingTo(familySource(player.UserId), entry.picks),
 		formId = entry.formId,
 		grants = entry.grants,
 	})
@@ -250,7 +273,7 @@ local function lockForms()
 		end
 		entry.pendingIndex = nil
 		entry.deadline = nil
-		entry.formId = FormRules.formFor(entry.picks)
+		entry.formId = Families.headingTo(familySource(player.UserId), entry.picks)
 		applyHealth(player)
 		broadcastTo(player)
 

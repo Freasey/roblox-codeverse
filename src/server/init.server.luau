@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
+local Families = require(Shared.Modules.Families)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
 local Waves = require(Shared.Modules.Waves)
@@ -66,6 +67,21 @@ if wavesOk then
 	)
 else
 	warn(string.format("[%s] data wave tidak valid: %s", Config.GAME_NAME, tostring(wavesErr)))
+end
+
+-- Keluarga senjata diperiksa saat boot dengan alasan yang sama dengan wave:
+-- keluarga yang salah satu bentuknya tidak punya set kemampuan akan membuat
+-- pemain sampai di wave 5 lalu memegang senjata yang keempat tombolnya tidak
+-- melakukan apa-apa, tanpa satu pun error yang muncul saat itu terjadi.
+local familiesOk, familiesErr = Families.validate()
+if not familiesOk then
+	warn(
+		string.format(
+			"[%s] keluarga senjata tidak valid: %s",
+			Config.GAME_NAME,
+			tostring(familiesErr)
+		)
+	)
 end
 
 -- Kirim data ke client begitu siap. Disambung SEBELUM start() supaya player
@@ -271,6 +287,30 @@ CombatService.setModifiers(ShopService.getModifiers)
 CombatService.setWeaponSource(FormService.weaponIdFor)
 CombatService.setDamageMultSource(FormService.damageMultFor)
 WeaponService.setWeaponSource(FormService.weaponIdFor)
+
+-- Keluarga senjata pemain, dari senjata yang dia pilih di kartu loadout lobby.
+--
+-- Ini yang mengembalikan arti pilihan loadout. Sebelum ada keluarga, pilihan
+-- itu cuma menentukan model yang terlihat di tangan selama match: FormService
+-- mengembalikan `weapon_starter` untuk semua orang apa pun yang dipilih, jadi
+-- empat pemain dengan empat pilihan berbeda tetap memukul dengan kemampuan
+-- yang sama persis. Sekarang pilihan itu memutuskan tiga bentuk mana yang
+-- menunggunya di wave 5.
+--
+-- Dibaca per panggilan dan tidak disimpan: pemain bisa belum termuat datanya
+-- saat panggilan pertama, dan nilai yang terlanjur di-cache dari keadaan itu
+-- akan bertahan sampai match berakhir.
+FormService.setFamilySource(function(userId: number): string
+	local player = Players:GetPlayerByUserId(userId)
+	if player == nil then
+		return Families.DEFAULT
+	end
+	local data = PlayerDataService.get(player)
+	if data == nil then
+		return Families.DEFAULT
+	end
+	return Families.ofOrDefault(data.equippedWeapon)
+end)
 
 -- Bentuk yang terkunci di wave 5 dicatat permanen ke data pemain, dan layar
 -- Evolusi di lobby membacanya untuk memutuskan mana yang sudah pernah dipakai.

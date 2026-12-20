@@ -21,6 +21,7 @@
 -- tertinggal sebesar latensi, dan raycast setebal nol akan sering bilang tidak
 -- kena padahal pemain membidik tepat.
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -535,6 +536,292 @@ local function runThrow(
 	spawnProjectile(player, ability, origin, flat.Unit, distance, damage)
 end
 
+-- Efek yang MENEMPEL ke musuh yang baru saja kena: perlambatan dan penandaan.
+--
+-- Satu tempat untuk keempat jenis yang bisa membawanya, bukan satu salinan di
+-- tiap cabang. Kemampuan yang hint-nya menjanjikan perlambatan tapi cabangnya
+-- lupa memanggil ini tidak error, tidak terlihat di log, dan tidak akan pernah
+-- dilaporkan pemain: yang dia lihat cuma musuh yang jalan seperti biasa.
+local function applyOnHit(ability: Abilities.Ability, ids: { number })
+	if ability.slowMult ~= nil and ability.slowSeconds ~= nil then
+		for _, id in ids do
+			EnemyService.applySlow(id, ability.slowMult, ability.slowSeconds)
+		end
+	end
+	if ability.markMult ~= nil and ability.markSeconds ~= nil then
+		for _, id in ids do
+			EnemyService.applyMark(id, ability.markMult, ability.markSeconds)
+		end
+	end
+end
+
+-- Penanda sementara yang dilihat semua client: bola atau silinder tipis yang
+-- hidup sebentar lalu hilang sendiri.
+--
+-- Dibuat di SERVER, bukan dikirim lewat remote ke tiap client, karena zona dan
+-- umpan adalah benda yang hidup berdetik-detik dan dilihat seluruh tim. Remote
+-- berarti tiap client harus menyimpan dan membersihkan sendiri daftar benda
+-- yang sedang hidup, dan client yang baru bergabung di tengah tidak akan
+-- melihat yang sudah terlanjur dipasang.
+local function mark(
+	position: Vector3,
+	radius: number,
+	height: number,
+	color: Color3,
+	seconds: number
+)
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Transparency = 0.72
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(height, radius * 2, radius * 2)
+	-- Cylinder di Roblox sumbunya X, jadi piringan yang mendatar butuh diputar
+	-- 90 derajat pada Z. Tanpa ini zonanya berdiri tegak seperti dinding.
+	part.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	part.Parent = workspace
+	Debris:AddItem(part, seconds)
+end
+
+local ZONE_COLOR = Color3.fromRGB(80, 230, 140)
+local BLAST_COLOR = Color3.fromRGB(255, 160, 50)
+
+-- Satu ledakan di satu titik: cari korban dalam radius, lukai, tempelkan
+-- efeknya, tinggalkan zonanya kalau ada.
+local function detonate(
+	player: Player,
+	ability: Abilities.Ability,
+	position: Vector3,
+	damage: number,
+	radius: number
+)
+	local ids = collectRadius(position, radius, ability.maxTargets)
+	strike(player, ids, damage)
+	applyOnHit(ability, ids)
+	mark(position, radius, 0.6, BLAST_COLOR, 0.25)
+
+	local zoneRadius = ability.zoneRadius
+	local zoneSeconds = ability.zoneSeconds
+	if zoneRadius ~= nil and zoneSeconds ~= nil then
+		EnemyService.addZone(
+			position,
+			zoneRadius,
+			ability.zoneSlowMult,
+			ability.zoneDps,
+			zoneSeconds
+		)
+		mark(position, zoneRadius, 0.4, ZONE_COLOR, zoneSeconds)
+	end
+end
+
+-- Arah mendatar yang sudah dibersihkan, atau arah hadap pemain kalau bidikannya
+-- tegak lurus ke atas atau ke bawah.
+local function flatAim(direction: Vector3, rootPart: BasePart): Vector3
+	local flat = Vector3.new(direction.X, 0, direction.Z)
+	if flat.Magnitude < 1e-3 then
+		return rootPart.CFrame.LookVector
+	end
+	return flat.Unit
+end
+
+-- TEMBAKAN: seketika, lurus, dan damage-nya meluruh di jarak jauh.
+--
+-- Tidak memakai proyektil yang disimulasikan seperti lemparan, dan itu bukan
+-- penyederhanaan yang malas. Peluru yang terbang 45 stud dengan kecepatan
+-- wajar sampai dalam sepersekian detik, jadi menyimulasikannya cuma menambah
+-- penundaan yang terasa seperti lag tanpa menambah satu pun keputusan
+-- permainan. Yang dikirim ke client cuma garis tracer-nya.
+local function runShot(player: Player, ability: Abilities.Ability, direction: Vector3)
+	local windup = ability.windup or 0
+	local channel = ability.channelSeconds
+	local tick = ability.tickSeconds
+	root(player.UserId, windup + (if channel ~= nil then channel else 0))
+
+	local function fireOnce()
+		local _humanoid, rootPart = characterParts(player)
+		if rootPart == nil then
+			return false
+		end
+		local base = damageOf(player, ability)
+		if base <= 0 then
+			return false
+		end
+
+		local aim = flatAim(direction, rootPart)
+		local origin = rootPart.Position + Vector3.new(0, 1, 0)
+		local ids = collectArc(
+			rootPart.Position,
+			aim,
+			ability.range,
+			ability.arcCos or 0.98,
+			ability.maxTargets
+		)
+
+		-- Damage dihitung PER MUSUH, bukan sekali untuk semuanya: yang
+		-- membedakan tembakan dari ayunan adalah jarak, dan musuh terjauh di
+		-- barisan yang sama harus benar-benar menerima lebih sedikit.
+		for _, id in ids do
+			local target = EnemyService.getPosition(id)
+			local distance = if target ~= nil
+				then (Vector3.new(target.X, 0, target.Z) - Vector3.new(
+					rootPart.Position.X,
+					0,
+					rootPart.Position.Z
+				)).Magnitude
+				else ability.range
+			EnemyService.damage(id, base * Abilities.falloffAt(ability, distance), player)
+		end
+		applyOnHit(ability, ids)
+
+		Remotes.Events.ProjectileFired:FireAllClients({
+			abilityId = ability.id,
+			origin = origin,
+			direction = aim,
+			distance = ability.range,
+			-- Jauh lebih cepat dari lemparan apa pun: ini tracer, bukan benda
+			-- yang bisa dikejar mata.
+			speed = 600,
+		})
+		return true
+	end
+
+	task.spawn(function()
+		if windup > 0 then
+			task.wait(windup)
+		end
+		if channel == nil or tick == nil or tick <= 0 then
+			fireOnce()
+			return
+		end
+		local elapsed = 0
+		while elapsed < channel do
+			if not fireOnce() then
+				return
+			end
+			task.wait(tick)
+			elapsed += tick
+		end
+	end)
+end
+
+-- LEMPARAN MELENGKUNG: terbang ke titik jatuh, lalu meledak di sana.
+--
+-- Titik jatuhnya dihitung SEKALI saat dilempar dan tidak mengikuti musuh.
+-- Itu yang membedakan granat dari peluru pengejar: pemain melempar ke tempat
+-- musuh AKAN berada, dan tebakan yang meleset memang harus meleset.
+local function runLob(
+	player: Player,
+	ability: Abilities.Ability,
+	direction: Vector3,
+	charge: number
+)
+	local windup = ability.windup or 0
+	local channel = ability.channelSeconds
+	local tick = ability.tickSeconds
+	root(player.UserId, windup + (if channel ~= nil then channel else 0))
+
+	local blastRadius = ability.blastRadius or 6
+	local speed = ability.projectileSpeed or 60
+	local fuse = ability.fuseSeconds or 0
+	local shards = math.max(0, math.floor(ability.shardCount or 0))
+
+	local function throwOnce()
+		local _humanoid, rootPart = characterParts(player)
+		if rootPart == nil then
+			return false
+		end
+		local damage = damageOf(player, ability)
+		if damage <= 0 then
+			return false
+		end
+
+		local aim = flatAim(direction, rootPart)
+		local distance = Abilities.throwDistance(ability, charge)
+		local origin = rootPart.Position + Vector3.new(0, 1, 0)
+		local impact = rootPart.Position + aim * distance
+
+		Remotes.Events.ProjectileFired:FireAllClients({
+			abilityId = ability.id,
+			origin = origin,
+			direction = aim,
+			distance = distance,
+			speed = speed,
+		})
+
+		task.delay(distance / speed + fuse, function()
+			detonate(player, ability, impact, damage, blastRadius)
+
+			-- Ledakan susulan: lebih kecil, di sekitar titik utama, dan
+			-- damage-nya separuh. Jumlahnya dibatasi `shardCount` dan tidak
+			-- pernah memicu susulan sendiri -- rantai yang bisa memicu dirinya
+			-- tidak punya ujung, dan satu lemparan yang membereskan seluruh
+			-- wave bukan senjata, itu tombol menang.
+			for index = 1, shards do
+				local angle = (index / shards) * math.pi * 2
+				local offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * blastRadius
+				task.delay(0.18 * index, function()
+					local ids =
+						collectRadius(impact + offset, blastRadius * 0.6, ability.maxTargets)
+					strike(player, ids, damage * 0.5)
+					mark(impact + offset, blastRadius * 0.6, 0.5, BLAST_COLOR, 0.2)
+				end)
+			end
+		end)
+		return true
+	end
+
+	task.spawn(function()
+		if windup > 0 then
+			task.wait(windup)
+		end
+		if channel == nil or tick == nil or tick <= 0 then
+			throwOnce()
+			return
+		end
+		local elapsed = 0
+		while elapsed < channel do
+			if not throwOnce() then
+				return
+			end
+			task.wait(tick)
+			elapsed += tick
+		end
+	end)
+end
+
+-- PEMASANGAN: menaruh zona di titik bidik, tanpa melukai siapa pun saat
+-- dipasang.
+--
+-- Zonanya dititipkan ke `EnemyService.addZone`, yang sudah menjalankan
+-- perlambatan dan damage per detik untuk penghalang Toko Match. Menulis
+-- sistem zona kedua di sini akan berarti dua aturan yang sedikit berbeda soal
+-- zona mana yang menang saat bertumpuk, dan perbedaan itu baru ketahuan saat
+-- ada yang mengeluh musuhnya kadang tidak melambat.
+local function runDeploy(player: Player, ability: Abilities.Ability, direction: Vector3)
+	local _humanoid, rootPart = characterParts(player)
+	if rootPart == nil then
+		return
+	end
+
+	local aim = flatAim(direction, rootPart)
+	local center = rootPart.Position + aim * ability.range
+	local radius = ability.zoneRadius or 10
+	local seconds = ability.zoneSeconds or 5
+
+	EnemyService.addZone(center, radius, ability.zoneSlowMult, ability.zoneDps, seconds)
+	mark(center, radius, 0.4, ZONE_COLOR, seconds)
+
+	Remotes.Events.ActionResult:FireClient(player, {
+		action = "Deploy",
+		ok = true,
+		reason = ability.name,
+	})
+end
+
 local function runSupport(ability: Abilities.Ability)
 	local buff = ability.buff
 	if buff == nil then
@@ -661,6 +948,12 @@ local function onUse(player: Player, rawSlot: unknown, rawDirection: unknown, ra
 		runLeap(player, ability, unit)
 	elseif ability.kind == "throw" or ability.kind == "bounce" then
 		runThrow(player, ability, unit, charge)
+	elseif ability.kind == "shot" then
+		runShot(player, ability, unit)
+	elseif ability.kind == "lob" then
+		runLob(player, ability, unit, charge)
+	elseif ability.kind == "deploy" then
+		runDeploy(player, ability, unit)
 	elseif ability.kind == "support" then
 		runSupport(ability)
 	end

@@ -1185,6 +1185,81 @@ dikumpulkan di satu controller yang harus mendeteksi ulang semuanya:
 - **Tidak ada suara untuk pemain kena, langkah kaki, dan antarmuka arena.**
   Yang dipasang baru sebelas isyarat yang paling sering terjadi.
 
+### 4.aj Tiga keluarga senjata: Pistol dan Granat (2026-12-20)
+
+Sampai kemarin game ini punya satu keluarga senjata. Patch Wrench berevolusi
+jadi palu, tongkat, atau perisai di wave 5, dan kartu Loadout di lobby cuma
+berisi satu kartu karena dua senjata lamanya tidak punya kemampuan untuk sistem
+itu. Sekarang ada tiga keluarga, masing-masing dengan pangkal dan tiga
+evolusinya sendiri: delapan set kemampuan baru, 32 kemampuan.
+
+**Jumlah evolusi per keluarga bukan angka yang dipilih.** Ada tiga stat, lima
+pilihan, batas tiga per stat, dan hanya dua stat yang hidup, jadi tepat satu
+stat selalu menyentuh tiga. Tiga bentuk per keluarga adalah AKIBAT aritmetika
+itu, bukan keputusan desain. Karena itu `FormRules.luau` tidak disentuh sama
+sekali dan tes 243 urutannya tetap berlaku apa adanya; yang ditambahkan cuma
+`FormRules.winningStat`, yang memisahkan "stat mana yang menang" dari "stat itu
+jadi senjata apa". Pertanyaan kedua pindah ke modul baru `Families.luau`,
+karena jawabannya sekarang bergantung pada keluarga yang dipilih pemain.
+
+**Pangkal ketiga keluarga memakai id senjata lama, dan itu yang membuat
+seluruh perubahan ini nol migrasi.** `weapon_starter`, `weapon_ranged` (Packet
+Rifle), dan `weapon_boss_a` (Fork Bomb) sudah ada di `Weapons.luau`, sudah
+dimiliki tiap pemain lewat `Config.DEFAULT_DATA`, dan sudah punya model. Jadi
+tidak ada entri DataStore baru, tidak ada senjata yang harus dibeli lebih
+dulu, dan tidak ada `DATASTORE_NAME` yang perlu naik. Nama yang dibaca pemain
+datang dari `Abilities.nameOf`, jadi id yang terdengar warisan tidak pernah
+sampai ke layar.
+
+Efek sampingnya yang paling berharga: **pilihan Loadout jadi berarti lagi.**
+Sebelum ini `FormService.weaponIdFor` mengembalikan `weapon_starter` untuk
+semua orang apa pun yang dipilih di lobby, jadi empat pemain dengan empat
+pilihan berbeda memukul dengan kemampuan yang sama persis. Pilihan itu
+sekarang memutuskan tiga bentuk mana yang menunggu di wave 5.
+
+**Tiga jenis kemampuan baru**, dan ketiganya menumpang mesin yang sudah ada
+daripada membangun yang kedua:
+
+- `shot` tembakan seketika di sepanjang garis bidik. Tidak disimulasikan
+  sebagai proyektil: peluru yang terbang 45 stud sampai dalam sepersekian
+  detik, jadi menyimulasikannya cuma menambah penundaan yang terasa seperti
+  lag tanpa menambah satu pun keputusan permainan.
+- `lob` lemparan melengkung yang meledak di titik jatuh, dengan sumbu dan
+  ledakan susulan opsional.
+- `deploy` menaruh zona di titik bidik. Zonanya dititipkan ke
+  `EnemyService.addZone` yang sudah menjalankan perlambatan dan damage per
+  detik untuk penghalang Toko Match. Sistem zona kedua akan berarti dua aturan
+  yang sedikit berbeda soal zona mana yang menang saat bertumpuk.
+
+**Dua patokan DPS, bukan satu.** Patokan lama, 50 damage per detik terhadap
+SATU musuh, ditulis untuk senjata yang mengenai satu musuh. Menurutinya apa
+adanya pada granat berarti 50 DPS terhadap SETIAP musuh di radius, dan tiga
+musuh berdempet di satu lane adalah keadaan normal di game ini, bukan keadaan
+langka. Hasilnya 150 DPS sepanjang match tanpa satu pun angka di tabel yang
+terlihat besar. Jadi keluarga granat disetel ke 50 DPS terhadap TIGA musuh,
+sekitar 17 terhadap satu. `tests/Families.spec.luau` menjaga kedua patokan.
+
+Harga keluarga Pistol ditagih lewat `falloffFrom`/`falloffMult`: damage
+mengecil mulai jarak tertentu sampai lantainya di ujung jangkauan. Tanpa itu,
+di peta tiga lane yang semuanya menuju satu Core, menembak dari seberang arena
+tanpa kehilangan apa pun membuat keluarga jarak dekat tidak punya satu pun
+alasan untuk dipilih.
+
+Tiga bentuk bertahan sengaja memakai tiga kata kerja yang berbeda, dan ada tes
+yang menolak kalau ketiganya jatuh ke mekanik yang sama: perisai MENDORONG
+musuh menjauh, honeypot MENGALIHKAN musuh ke umpan, sandbox MENGURUNG musuh di
+tempat.
+
+**Yang belum selesai, dan ini terlihat di layar:** keenam bentuk evolusi baru
+belum punya model 3D. Sampai ada, keduanya memakai cadangan bentuk pangkal
+KELUARGANYA SENDIRI, bukan Patch Wrench, supaya yang terbaca pemain adalah
+"model barunya belum jadi" dan bukan "senjataku hilang". Briefnya ada di
+`docs/DESAIN_MODEL_PISTOL_GRANAT.md` dan dikerjakan terpisah.
+
+Belum diuji di Studio sama sekali: ketiga jenis kemampuan baru lulus type
+check dan unit test, tapi belum ada satu pun tembakan, lemparan, atau zona
+yang pernah benar-benar dilihat bekerja di dalam match.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
+local Families = require(Shared.Modules.Families)
 local WeaponVisuals = require(Shared.Modules.WeaponVisuals)
 local Weapons = require(Shared.Modules.Weapons)
 
@@ -137,10 +138,17 @@ local function buildWeapon(player: Player, weaponId: string): boolean
 		-- sebagai model yang belum dibuat.
 		--
 		-- Keempat bentuk arena -- Wrench, palu, rod, perisai -- sudah punya
-		-- bentuknya sendiri sejak 1 Desember 2026, jadi cabang ini tidak
-		-- diambil lagi untuk keluarga Wrench. Dia jaring untuk senjata yang
-		-- ditambahkan nanti.
-		visual = WeaponVisuals.get("weapon_starter")
+		-- bentuknya sendiri sejak 1 Desember 2026. Enam bentuk keluarga Pistol
+		-- dan Granat BELUM: modelnya sedang dikerjakan terpisah
+		-- (`docs/DESAIN_MODEL_PISTOL_GRANAT.md`), jadi cabang ini memang
+		-- diambil untuk mereka hari ini.
+		--
+		-- Dan cadangannya bentuk dasar KELUARGANYA SENDIRI, bukan Patch Wrench.
+		-- Bedanya terasa: pemain Pistol yang bentuknya belum punya model akan
+		-- memegang Packet Rifle, bukan tiba-tiba memegang kunci pas yang tidak
+		-- pernah dia pilih. Yang pertama terbaca sebagai "model barunya belum
+		-- jadi", yang kedua terbaca sebagai "senjataku hilang".
+		visual = WeaponVisuals.get(Families.starterOf(Families.ofOrDefault(weaponId)))
 	end
 	if visual == nil then
 		-- Senjata tanpa bentuk tidak menggagalkan apa pun; pemain cuma

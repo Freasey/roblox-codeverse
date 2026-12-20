@@ -32,6 +32,7 @@ local suites: { { name: string, cases: { Case } } } = {
 	{ name = "WeaponLore", cases = require("./WeaponLore.spec") },
 	{ name = "CoreTurrets", cases = require("./CoreTurrets.spec") },
 	{ name = "Audio", cases = require("./Audio.spec") },
+	{ name = "Families", cases = require("./Families.spec") },
 }
 
 local passed = 0

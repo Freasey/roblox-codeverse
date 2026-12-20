@@ -105,6 +105,156 @@ local ENTRIES: { [string]: Entry } = {
 			.. "lalu membuka satu per satu yang memang dibutuhkan. Yang dimulai dari "
 			.. "'izinkan semuanya' hampir selalu lupa menutup sesuatu.",
 	},
+
+	-- KELUARGA PISTOL
+
+	weapon_ranged = {
+		quote = '"Aku tidak menembak musuhnya. Aku menembak satu paket, lalu menunggu jawabannya."',
+		term = "Packet — satuan kiriman data",
+		real = "Data tidak pernah dikirim sebagai satu benda utuh. Dia dipotong jadi "
+			.. "paket-paket kecil, masing-masing membawa alamat tujuan dan nomor "
+			.. "urut, lalu dirakit kembali di ujung sana. Ping, perkakas paling "
+			.. "sederhana di dunia jaringan, cuma mengirim satu paket kecil dan "
+			.. "menunggu jawabannya: kamu hidup, dan berapa lama perjalanannya.",
+		solution = "Memotong kiriman jadi paket berarti satu potongan yang hilang "
+			.. "cukup dikirim ulang sendirian, bukan seluruh berkasnya. Itu yang "
+			.. "membuat jaringan tetap bekerja di atas sambungan yang buruk. Dan "
+			.. "karena tiap paket bisa diperiksa satu per satu, dia juga yang "
+			.. "membuat firewall mungkin ada.",
+		fact = "Nama 'ping' diambil dari bunyi sonar kapal selam. Mike Muuss "
+			.. "menulisnya dalam satu malam pada 1983 untuk menelusuri satu masalah "
+			.. "jaringan, dan sampai hari ini dia masih perkakas pertama yang "
+			.. "dibuka orang saat ada yang mati.",
+	},
+
+	weapon_magnum = {
+		quote = '"Yang paling berbahaya bukan serangan paling kuat. Yang belum punya nama."',
+		term = "Zero-day — celah tanpa tambalan",
+		real = "Zero-day adalah kerentanan yang belum diketahui pembuat perangkat "
+			.. "lunaknya sendiri, jadi belum ada tambalan untuknya dan tidak ada "
+			.. "pembaruan yang bisa menutupnya. Namanya dari jumlah hari yang "
+			.. "dimiliki pembela untuk bersiap: nol. Pertahanan berlapis tidak "
+			.. "menutupnya, cuma membuat akibatnya lebih kecil.",
+		solution = "Justru karena dia tidak bisa ditambal, dia yang membenarkan "
+			.. "semua pertahanan lain yang terlihat berlebihan: hak akses sekecil "
+			.. "mungkin, jaringan yang dipisah-pisah, cadangan yang terputus dari "
+			.. "jaringan. Semuanya dirancang untuk hari ketika satu lubang yang "
+			.. "tidak kamu ketahui memang terbuka.",
+		fact = "Stuxnet, yang merusak mesin pengaya uranium di Iran pada 2010, "
+			.. "memakai empat zero-day Windows sekaligus. Satu saja sudah langka dan "
+			.. "mahal; empat dalam satu perangkat lunak belum pernah terlihat "
+			.. "sebelum atau sesudahnya.",
+	},
+
+	weapon_repeater = {
+		quote = '"Aku tidak perlu pintar. Aku cuma perlu tidak pernah berhenti."',
+		term = "Brute force — mencoba semua kemungkinan",
+		real = "Serangan brute force tidak menebak dengan cerdik. Dia mencoba setiap "
+			.. "kombinasi satu per satu sampai ada yang cocok, ribuan percobaan per "
+			.. "detik. Variannya, dictionary attack, mencoba daftar sandi yang "
+			.. "paling sering dipakai orang lebih dulu, karena manusia jauh lebih "
+			.. "mudah ditebak daripada acak.",
+		solution = "Sebagai alat uji, dia satu-satunya cara membuktikan sebuah sandi "
+			.. "memang lemah. Dan pertahanan yang lahir darinya ada di hampir semua "
+			.. "aplikasi hari ini: batas percobaan, penguncian sementara, jeda yang "
+			.. "makin panjang tiap gagal, dan syarat panjang minimum.",
+		fact = "Menambah satu karakter pada sandi mengalikan waktu penebakan "
+			.. "puluhan kali lipat, sementara mengganti huruf jadi simbol cuma "
+			.. "menambah sedikit. Itu sebabnya saran modern berbunyi panjang, bukan "
+			.. "rumit.",
+	},
+
+	weapon_honeypot = {
+		quote = '"Pertahanan terbaik bukan yang tidak bisa ditembus. Yang membuat mereka menembus tempat yang salah."',
+		term = "Honeypot — mesin umpan",
+		real = "Honeypot adalah server yang sengaja dipasang tanpa isi bernilai, "
+			.. "dibuat terlihat menarik dan sedikit lemah, supaya penyerang "
+			.. "menemukannya lebih dulu. Semua yang dia lakukan di dalam sana dicatat. "
+			.. "Versi yang lebih besar, honeynet, adalah satu jaringan palsu utuh.",
+		solution = "Dua guna sekaligus. Pertama, dia membeli waktu: jam yang dipakai "
+			.. "penyerang di mesin palsu adalah jam yang tidak dipakai di mesin asli. "
+			.. "Kedua, dan ini yang lebih berharga, tidak ada satu pun alasan sah "
+			.. "untuk menyentuhnya, jadi setiap gerakan di dalamnya pasti serangan. "
+			.. "Tidak ada alarm palsu.",
+		fact = "Banyak sampel malware baru pertama kali dilihat peneliti bukan dari "
+			.. "korban, melainkan dari honeypot yang memang dipasang untuk ditulari. "
+			.. "Pertahanan hari ini sering dibangun dari serangan yang sengaja "
+			.. "dibiarkan berhasil.",
+	},
+
+	-- KELUARGA GRANAT
+
+	weapon_boss_a = {
+		quote = '"Tidak perlu merusak apa pun. Cukup minta terlalu banyak, terlalu cepat."',
+		term = "Fork bomb — proses yang menggandakan diri",
+		real = "Di sistem mirip Unix, 'fork' berarti sebuah proses membuat salinan "
+			.. "dirinya. Fork bomb adalah satu baris yang memanggil dirinya dua kali "
+			.. "tanpa henti, sehingga jumlah prosesnya berlipat terus sampai tabel "
+			.. "proses penuh dan mesin tidak sanggup menjalankan apa pun lagi, "
+			.. "termasuk perintah untuk menghentikannya.",
+		solution = "Yang jadi solusi bukan bom-nya, melainkan batas yang lahir "
+			.. "karenanya: kuota jumlah proses per pengguna, pembatasan memori lewat "
+			.. "cgroups, dan prinsip bahwa satu pengguna tidak boleh bisa menghabiskan "
+			.. "seluruh sumber daya mesin. Hampir semua sistem modern memasang batas "
+			.. "itu sejak awal.",
+		fact = "Fork bomb tidak butuh hak akses admin dan panjangnya cuma tiga belas "
+			.. "karakter. Itu sebabnya dia jadi contoh baku bahwa kerusakan besar "
+			.. "tidak selalu butuh hak akses besar.",
+	},
+
+	weapon_panic = {
+		quote = '"Kadang berhenti total adalah keputusan paling bertanggung jawab yang bisa diambil sebuah mesin."',
+		term = "Kernel panic — inti sistem berhenti total",
+		real = "Kernel adalah inti sistem operasi, bagian yang mengatur memori dan "
+			.. "perangkat keras. Saat dia menemukan keadaan yang mustahil dipulihkan, "
+			.. "dia tidak mencoba melanjutkan: dia menghentikan seluruh mesin dan "
+			.. "mencetak keadaan terakhirnya. Di Windows hal yang sama muncul sebagai "
+			.. "layar biru.",
+		solution = "Berhenti di situ adalah pengamanan, bukan kegagalan. Kernel yang "
+			.. "memaksakan diri jalan dengan memori yang sudah rusak akan menulis data "
+			.. "rusak itu ke disk, dan kerusakan yang tersimpan jauh lebih mahal "
+			.. "daripada mesin yang mati lalu dinyalakan ulang. Namanya fail-safe: "
+			.. "kalau gagal, gagal dengan aman.",
+		fact = "Keadaan terakhir itu disimpan sebagai crash dump supaya bisa dibaca "
+			.. "sesudahnya. Jadi layar yang terlihat seperti akhir segalanya "
+			.. "sebenarnya satu-satunya bagian yang meninggalkan bukti.",
+	},
+
+	weapon_botnet = {
+		quote = '"Satu permintaan itu sopan. Sejuta permintaan yang sama persis itu serangan."',
+		term = "Botnet — pasukan mesin bajakan",
+		real = "Botnet adalah kumpulan komputer yang sudah terinfeksi dan bisa "
+			.. "diperintah dari jauh lewat server command and control. Pemiliknya "
+			.. "biasanya tidak tahu apa-apa. Dipakai serentak, mereka membanjiri satu "
+			.. "sasaran dengan permintaan yang masing-masing terlihat wajar, dan itu "
+			.. "yang membuatnya sulit disaring.",
+		solution = "Pertahanan yang lahir darinya dipakai setiap hari: pembatasan laju "
+			.. "permintaan, penyebaran lalu lintas ke banyak pusat data, dan "
+			.. "penyaringan di tepi jaringan sebelum sampai ke server. Botnet-nya "
+			.. "sendiri dilumpuhkan dengan merebut server C2-nya, lalu mengarahkan "
+			.. "seluruh pasukannya ke tempat kosong.",
+		fact = "Mirai, yang pada 2016 melumpuhkan sebagian besar internet di pantai "
+			.. "timur Amerika, tidak dibangun dari komputer. Dia dibangun dari kamera "
+			.. "CCTV dan router rumahan yang sandinya masih bawaan pabrik.",
+	},
+
+	weapon_sandbox = {
+		quote = '"Kalau kamu belum tahu benda itu jahat atau tidak, jalankan di tempat yang memang boleh rusak."',
+		term = "Sandbox — wadah terisolasi",
+		real = "Sandbox adalah lingkungan terpisah yang membatasi apa yang boleh "
+			.. "disentuh sebuah program: berkas mana, jaringan mana, memori proses "
+			.. "mana. Tiap tab browser berjalan di dalamnya, begitu juga tiap aplikasi "
+			.. "ponsel, dan peneliti memakainya untuk menjalankan malware dengan "
+			.. "sengaja lalu menonton apa yang dia lakukan.",
+		solution = "Dia mengganti pertanyaannya. Dari 'apakah program ini aman', yang "
+			.. "tidak pernah bisa dijawab dengan pasti, jadi 'seberapa besar "
+			.. "kerusakannya kalau ternyata tidak', yang bisa dibatasi sejak awal. Itu "
+			.. "sebabnya isolasi dianggap lebih kuat daripada deteksi.",
+		fact = "Malware canggih memeriksa apakah dirinya sedang berjalan di sandbox, "
+			.. "dan kalau iya dia sengaja tidak melakukan apa-apa supaya dinilai tidak "
+			.. "berbahaya. Jadi sebagian analisis justru dirancang untuk terlihat "
+			.. "seperti komputer biasa.",
+	},
 }
 
 function WeaponLore.get(weaponId: string): Entry?
