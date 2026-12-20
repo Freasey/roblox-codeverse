@@ -52,10 +52,46 @@ local ID_HAMMER = "weapon_hammer"
 local ID_ROD = "weapon_rod"
 local ID_SHIELD = "weapon_shield"
 
+-- TATA BAHASA DUA TINGKAT
+--
+-- Arena bisa berisi dua belas siluet sekaligus: tiga keluarga senjata, masing-
+-- masing satu bentuk dasar dan tiga bentuk wave 5 (`Families.luau`). Pemain
+-- yang melihat rekannya di lane seberang harus bisa menjawab DUA pertanyaan
+-- dalam satu kedipan mata, bukan satu: dia pegang keluarga apa, dan dia
+-- berperan apa.
+--
+--   Tingkat pertama, KELUARGA, dibawa bentuknya. Perkakas bergagang, pistol
+--   berlaras, atau pelontar bertabung gemuk.
+--
+--   Tingkat kedua, PERAN, dibawa warna aksen neon:
+--     WARM   damage      ACCENT  speed      GUARD  bertahan
+--     tanpa neon sama sekali: bentuk dasar, yang dipegang sebelum memilih
+--
+-- KENAPA BENTUK DASAR TIDAK MENYALA
+--
+-- Sampai 20 Desember 2026 ketiga bentuk dasar punya aksen neon, dan itu
+-- mematahkan tingkat kedua sebelum baris pertamanya ditulis: oranye berarti
+-- damage DAN Fork Bomb dasar, biru berarti speed DAN dua bentuk dasar. Warna
+-- yang kadang berarti peran dan kadang tidak bukan tata bahasa, itu dekorasi
+-- yang menyamar jadi informasi -- dan informasi yang kadang bohong lebih buruk
+-- daripada tidak ada informasi sama sekali.
+--
+-- Jadi neon ketiga bentuk dasar dicabut, dan ternyata itu punya arti sendiri:
+-- evolusi di wave 5 secara harfiah menyalakan lampunya. Yang hilang cuma makna
+-- yang sudah mati lebih dulu -- oranye Fork Bomb dulu menandakan senjata hasil
+-- crafting material boss, dan dia sudah jadi senjata gratis yang dimiliki
+-- semua orang sejak lama.
+--
+-- GUARD bukan warna baru untuk PEMAIN, cuma baru untuk file ini: angkanya
+-- persis `ZONE_COLOR` di CombatService, warna zona yang tertinggal di tanah,
+-- jadi hijau di game ini sudah berarti "wilayah yang dipegang". WARM pun persis
+-- `BLAST_COLOR`-nya. Dua-duanya kebetulan sudah berarti hal yang diminta
+-- tingkat kedua.
 local STEEL = Color3.fromRGB(58, 64, 76)
 local DARK = Color3.fromRGB(26, 30, 38)
 local ACCENT = Color3.fromRGB(0, 212, 255)
 local WARM = Color3.fromRGB(255, 160, 50)
+local GUARD = Color3.fromRGB(80, 230, 140)
 
 local WEAPONS: { [string]: Weapon } = {
 	-- Patch Wrench, kunci pas besar. Senjata jarak dekat, dan bentuknya
@@ -112,9 +148,8 @@ local WEAPONS: { [string]: Weapon } = {
 				shape = "Block",
 				size = Vector3.new(0.2, 0.2, 1.2),
 				offset = Vector3.new(0, 0.25, -1.9),
-				color = ACCENT,
-				material = "Neon",
-				transparency = 0.2,
+				color = STEEL,
+				material = "Metal",
 			},
 		},
 	},
@@ -167,8 +202,11 @@ local WEAPONS: { [string]: Weapon } = {
 				shape = "Block",
 				size = Vector3.new(0.18, 0.2, 0.12),
 				offset = Vector3.new(0, 0.72, -1.72),
-				color = ACCENT,
-				material = "Neon",
+				-- Kaca gelap, bukan neon: lensa yang tidak menyala masih
+				-- terbaca sebagai lensa, sementara lensa yang menyala terbaca
+				-- sebagai peran yang tidak dia punya.
+				color = DARK,
+				material = "Glass",
 			},
 			{
 				name = "Magazine",
@@ -183,9 +221,8 @@ local WEAPONS: { [string]: Weapon } = {
 				shape = "Block",
 				size = Vector3.new(0.14, 0.14, 2),
 				offset = Vector3.new(0.28, 0.3, -1.4),
-				color = ACCENT,
-				material = "Neon",
-				transparency = 0.25,
+				color = STEEL,
+				material = "Metal",
 			},
 		},
 	},
@@ -232,16 +269,16 @@ local WEAPONS: { [string]: Weapon } = {
 				shape = "Ball",
 				size = Vector3.new(0.45, 0.45, 0.45),
 				offset = Vector3.new(0.45, 0.72, -1),
-				color = WARM,
-				material = "Neon",
+				color = STEEL,
+				material = "Metal",
 			},
 			{
 				name = "Charge2",
 				shape = "Ball",
 				size = Vector3.new(0.45, 0.45, 0.45),
 				offset = Vector3.new(-0.45, 0.72, -1),
-				color = WARM,
-				material = "Neon",
+				color = STEEL,
+				material = "Metal",
 			},
 			{
 				name = "MuzzleRing",
@@ -249,9 +286,8 @@ local WEAPONS: { [string]: Weapon } = {
 				size = Vector3.new(0.25, 0.95, 0.95),
 				offset = Vector3.new(0, 0.32, -3.4),
 				rotation = Vector3.new(0, 90, 0),
-				color = WARM,
-				material = "Neon",
-				transparency = 0.25,
+				color = STEEL,
+				material = "Metal",
 			},
 		},
 	},
@@ -336,7 +372,9 @@ local WEAPONS: { [string]: Weapon } = {
 				shape = "Block",
 				size = Vector3.new(0.2, 0.2, 2.4),
 				offset = Vector3.new(0, 0.3, -2.9),
-				color = ACCENT,
+				-- Bentuk damage, jadi WARM. Dulu ACCENT, dan itu benar selama
+				-- biru belum berarti apa-apa.
+				color = WARM,
 				material = "Neon",
 				transparency = 0.2,
 			},
@@ -493,7 +531,8 @@ local WEAPONS: { [string]: Weapon } = {
 				shape = "Cylinder",
 				size = Vector3.new(0.16, 0.66, 0.66),
 				offset = Vector3.new(0.68, 0.25, -0.1),
-				color = ACCENT,
+				-- Bentuk bertahan, jadi GUARD.
+				color = GUARD,
 				material = "Neon",
 			},
 			-- Pegangan di sisi dalam, satu-satunya potongan di sebelah kiri

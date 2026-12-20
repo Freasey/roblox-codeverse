@@ -79,9 +79,9 @@ sempat berhenti sejenak.
 
 | Peran | Aksen | Alasannya |
 |---|---|---|
-| damage | oranye `WARM` | sudah berarti "mahal dan keras" di Fork Bomb lama |
+| damage | oranye `WARM` | sama persis dengan `BLAST_COLOR`, warna ledakan di game |
 | speed | biru `ACCENT` | sudah dipakai Debug Rod, senjata tercepat yang ada |
-| hp / bertahan | hijau (baru, lihat di bawah) | belum ada, dan ini satu-satunya yang kurang |
+| hp / bertahan | hijau `GUARD` | sama persis dengan `ZONE_COLOR`, warna wilayah yang dipegang |
 | bentuk dasar | tanpa neon sama sekali | ketiadaan aksen itu sendiri yang jadi penanda |
 
 Kenapa ini berharga lebih dari sekadar rapi: di game bertahan tiga lane, melihat
@@ -89,21 +89,37 @@ pendar oranye di lane sebelah berarti "lane itu akan bersih tapi pelan", dan
 melihat pendar hijau berarti "lane itu akan bertahan lama". Itu informasi yang
 mengubah keputusan orang, dan dia sampai tanpa satu pun teks di layar.
 
-### Satu warna baru yang kuminta izin tambahkan
+### Status: sudah diputuskan dan sudah dikerjakan
+
+Versi pertama dokumen ini mengusulkan tata bahasa di atas lalu melarang
+menyentuh senjata lama, dan dua hal itu bertabrakan: ketiga bentuk dasar yang
+sudah ada semuanya punya neon, Hotfix Hammer menyala biru padahal dia bentuk
+damage, dan Firewall Shield menyala biru padahal dia bentuk bertahan. Dengan
+begitu oranye akan berarti dua hal sekaligus dan biru tiga, jadi tingkat kedua
+patah sebelum baris pertamanya ditulis.
+
+**Daffa memilih aturannya yang menang, dan perubahannya sudah dikerjakan pada
+20 Desember 2026, di luar sesi ini.** Palet `WeaponVisuals.luau` sekarang:
 
 ```luau
 local GUARD = Color3.fromRGB(80, 230, 140)  -- hijau neon, bentuk bertahan
 ```
 
-`docs/DESAIN_MODEL_SENJATA.md` melarang warna baru tanpa alasan tertulis. Ini
-alasannya, dan ini juga permintaan yang perlu disetujui Daffa lebih dulu karena
-dampaknya bukan cuma ke senjata baru: supaya tata bahasanya konsisten, **Firewall
-Shield yang sudah ada juga harus berganti aksen dari biru ke hijau.** Tanpa itu,
-perisai jadi satu-satunya bentuk bertahan yang menyala biru, dan aturannya bohong
-sejak hari pertama.
+Lima senjata lama sudah dicat ulang, dan kamu TIDAK perlu mengulangnya:
 
-Kalau Daffa menolak, jangan dikerjakan separuh. Pakai palet lama apa adanya dan
-tulis catatan di akhir bahwa tingkat kedua tata bahasanya tidak terpakai.
+| Senjata | Dulu | Sekarang |
+|---|---|---|
+| Patch Wrench | `Charge` biru neon | logam, tanpa neon |
+| Packet Rifle | `ScopeLens` + `Rail` biru neon | kaca gelap dan logam, tanpa neon |
+| Fork Bomb | tiga potongan oranye neon | logam, tanpa neon |
+| Hotfix Hammer | `Charge` biru neon | `Charge` oranye `WARM` |
+| Firewall Shield | `Core` biru neon | `Core` hijau `GUARD` |
+| Debug Rod | `Sleeve` + `Tip` biru neon | tidak berubah, sudah benar |
+
+Jadi saat kamu mulai, tingkat kedua sudah berlaku penuh untuk enam senjata lama
+dan tinggal menunggu enam senjata barumu. Kalau kamu menemukan satu saja potongan
+neon yang warnanya tidak cocok dengan peran senjatanya, itu bug dan tolong
+sebutkan di catatan akhir, jangan diperbaiki sendiri.
 
 ---
 
@@ -199,10 +215,11 @@ Sembilan batasan ini sama persis dengan yang berlaku untuk tiga model sebelumnya
 8. Modul ini murni: tanpa `game:GetService`, tanpa `script`, require relatif
    saja. Dia di-require Lune saat unit test, dan satu baris Roblox API di
    dalamnya akan mematikan seluruh test suite.
-9. Jangan sentuh file lain. Kalau ada yang terasa perlu diubah di luar
-   `WeaponVisuals.luau`, tulis sebagai catatan di akhir, jangan kerjakan.
-   Satu-satunya pengecualian adalah aksen Firewall Shield di bagian 2, dan itu
-   pun hanya setelah Daffa menyetujuinya.
+9. Jangan sentuh file lain, dan jangan sentuh keenam senjata lama di
+   `WeaponVisuals.luau`. Aksennya sudah dibereskan terpisah (bagian 2), jadi
+   tidak ada lagi pengecualian apa pun: yang kamu tambahkan murni enam entri
+   baru. Kalau ada yang terasa perlu diubah di luar itu, tulis sebagai catatan
+   di akhir, jangan kerjakan.
 
 ---
 

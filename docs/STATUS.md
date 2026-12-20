@@ -1260,6 +1260,45 @@ Belum diuji di Studio sama sekali: ketiga jenis kemampuan baru lulus type
 check dan unit test, tapi belum ada satu pun tembakan, lemparan, atau zona
 yang pernah benar-benar dilihat bekerja di dalam match.
 
+### 4.ak Warna aksen senjata jadi penanda peran (2026-12-20)
+
+Dengan tiga keluarga, arena bisa berisi dua belas siluet sekaligus, dan bentuk
+saja tidak cukup untuk membedakannya. `WeaponVisuals.luau` sekarang memakai tata
+bahasa dua tingkat: BENTUK membawa keluarganya, WARNA AKSEN NEON membawa
+perannya. Oranye `WARM` damage, biru `ACCENT` speed, hijau `GUARD` bertahan, dan
+bentuk dasar tidak menyala sama sekali.
+
+Sesi yang mengerjakan model menemukan bahwa aturan ini patah sebelum dipakai:
+ketiga bentuk dasar yang sudah ada semuanya punya neon, Hotfix Hammer menyala
+biru padahal dia bentuk damage, dan Firewall Shield menyala biru padahal dia
+bentuk bertahan. Jadi oranye akan berarti dua hal sekaligus dan biru tiga.
+
+**Yang dipilih: aturannya menang.** Alasannya, pilihan satunya adalah yang
+terburuk dari dua dunia. Tingkat kedua yang cuma berlaku untuk enam bentuk baru
+berarti warnanya tetap diperkenalkan dan tetap harus dijelaskan, tapi tidak
+pernah bisa dipercaya pemain. Warna yang kadang berarti peran dan kadang tidak
+bukan tata bahasa, itu dekorasi yang menyamar jadi informasi, dan informasi yang
+kadang bohong lebih buruk daripada tidak ada informasi sama sekali.
+
+Lima senjata lama dicat ulang, tujuh baris: neon Patch Wrench, Packet Rifle, dan
+Fork Bomb dicabut; Hotfix Hammer jadi `WARM`; Firewall Shield jadi `GUARD`. Debug
+Rod sudah benar sejak awal.
+
+Dua hal yang membuat ini lebih dari sekadar konsisten. Pertama, mencabut neon
+bentuk dasar punya arti sendiri: evolusi di wave 5 secara harfiah menyalakan
+lampunya. Kedua, yang hilang cuma makna yang sudah mati lebih dulu, karena
+oranye Fork Bomb dulu menandakan senjata hasil crafting material boss dan dia
+sudah lama jadi senjata gratis yang dimiliki semua orang.
+
+`GUARD` juga bukan warna baru untuk pemain, cuma baru untuk file itu: angkanya
+persis `ZONE_COLOR` di CombatService, warna zona yang tertinggal di tanah, dan
+`WARM` persis `BLAST_COLOR`-nya. Hijau di game ini sudah berarti "wilayah yang
+dipegang" dan oranye sudah berarti "ledakan".
+
+Belum dilihat di Studio: yang berubah cuma nilai warna dan material, tapi tiga
+potongan yang tadinya Neon dengan transparansi sekarang Metal tanpa transparansi,
+dan bagaimana ketiganya terbaca di tangan belum pernah diperiksa.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian
