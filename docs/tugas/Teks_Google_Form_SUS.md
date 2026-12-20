@@ -45,20 +45,19 @@ Bagian 1 dari 2: Data Diri Responden
 Inisial nama Anda (contoh: DAP)
 ```
 
-**2. Usia** (Multiple choice, Required)
+**2. Usia** (Short answer, Required)
 
 ```
-Usia Anda saat ini
+Usia Anda saat ini, ditulis angka saja (contoh: 17)
 ```
 
-Pilihan:
+Setel **Response validation** ke `Number` > `Between` > `13` dan `24`, dengan
+pesan galat `Kriteria responden adalah 13 sampai 24 tahun`.
 
-```
-13-15 tahun
-16-18 tahun
-19-21 tahun
-22-24 tahun
-```
+Usia dikumpulkan sebagai angka pasti, bukan rentang, karena kolom usia di
+lembar hitung menampung angka lalu mengelompokkannya sendiri menjadi 13-15,
+16-18, 19-21, dan 22-24. Mengumpulkannya sebagai rentang justru membuat angka
+itu harus diterjemahkan dua kali dan kehilangan ketelitiannya.
 
 **3. Jenis Kelamin** (Multiple choice, Required)
 
@@ -98,7 +97,7 @@ Pilihan:
 
 ```
 Kurang dari 1 tahun
-1 sampai 3 tahun
+1-3 tahun
 Lebih dari 3 tahun
 ```
 
@@ -112,9 +111,9 @@ Pilihan:
 
 ```
 Kurang dari 1 hari
-1 sampai 2 hari
-3 sampai 5 hari
-6 sampai 7 hari
+1-2 hari
+3-5 hari
+6-7 hari
 ```
 
 **7. Pengalaman Pemrograman** (Multiple choice, Required)
@@ -243,9 +242,15 @@ bahan pembahasan di laporan.
 1. Buka tab **Responses**, klik ikon Sheets untuk mengekspor ke spreadsheet.
 2. Salin kolom jawaban sepuluh butir SUS ke sheet **SUS** pada
    `Lembar_Hitung_SUS_UAT.xlsx`, kolom P1 sampai P10, mulai baris 4.
-3. Salin jawaban demografi ke sheet **Data Responden**.
+3. Salin jawaban demografi ke sheet **Data Responden**. Kolom selain usia diisi
+   dengan memilih dari daftar, dan ejaannya harus sama persis dengan pilihan di
+   formulir. Karena itulah label di dua tempat ini disamakan.
 4. Skor, grade, kategori penerimaan, dan adjective rating akan muncul sendiri di
    bawah tabel SUS.
+5. Buka sheet **Rekap Demografi**. Frekuensi dan persentase tiap kategori sudah
+   terhitung sendiri, tinggal disalin ke tabel Karakteristik Demografi Responden
+   pada dokumen tugas. Perhatikan kolom Pemeriksaan: bila tertulis selain OK,
+   ada jawaban yang ejaannya meleset dan tidak ikut terhitung.
 
 Google Form menyimpan jawaban Linear scale sebagai angka, jadi hasil ekspornya
 bisa langsung disalin tanpa diterjemahkan lebih dulu.
