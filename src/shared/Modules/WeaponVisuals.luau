@@ -548,6 +548,527 @@ local WEAPONS: { [string]: Weapon } = {
 			},
 		},
 	},
+
+	-- Zero-Day Magnum, bentuk damage keluarga Pistol. Revolver besar, dan
+	-- seluruh ukurannya dipilih supaya satu kalimat terbaca dari jauh: sekali
+	-- tembak, dan itu cukup.
+	--
+	-- Patokannya bukan “terlihat kuat” tapi “yang terlihat duluan larasnya,
+	-- bukan pegangannya”. Caranya perbandingan, bukan ukuran mutlak: laras
+	-- 0.52 stud dan silinder 1 stud menggantung di depan pegangan 0.4 stud,
+	-- jadi dua pertiga massanya ada di depan telapak tangan.
+	weapon_magnum = {
+		id = "weapon_magnum",
+		name = "Zero-Day Magnum",
+		kind = "ranged",
+		muzzle = Vector3.new(0, 0.12, -2.95),
+		pieces = {
+			{
+				name = "Grip",
+				shape = "Block",
+				size = Vector3.new(0.4, 0.95, 0.52),
+				offset = Vector3.new(0, -0.32, 0.05),
+				rotation = Vector3.new(16, 0, 0),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Frame",
+				shape = "Block",
+				size = Vector3.new(0.42, 0.62, 1.1),
+				offset = Vector3.new(0, 0.22, -0.55),
+				color = DARK,
+				material = "Metal",
+			},
+			-- Silinder peluru yang kelewat besar: diameter 1 stud di senjata
+			-- yang panjangnya cuma 3. Ini massa yang membuat larasnya terbaca
+			-- sebagai laras, bukan sebagai batang.
+			{
+				name = "Chamber",
+				shape = "Cylinder",
+				size = Vector3.new(0.95, 0.9, 0.9),
+				offset = Vector3.new(0, 0.24, -0.95),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Laras paling tebal di keluarga pistol: 0.52 lawan 0.34 Honeypot
+			-- dan 0.22 Repeater.
+			{
+				name = "Barrel",
+				shape = "Cylinder",
+				size = Vector3.new(1.7, 0.52, 0.52),
+				offset = Vector3.new(0, 0.26, -2.1),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Underlug",
+				shape = "Block",
+				size = Vector3.new(0.3, 0.26, 1.4),
+				offset = Vector3.new(0, -0.02, -2),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "Spur",
+				shape = "Block",
+				size = Vector3.new(0.22, 0.34, 0.3),
+				offset = Vector3.new(0, 0.55, -0.15),
+				color = DARK,
+				material = "Metal",
+			},
+			-- Cincin yang melingkari silindernya, bukan titik di badannya:
+			-- yang harus menyala adalah bagian yang paling dilihat mata.
+			{
+				name = "ChamberGlow",
+				shape = "Cylinder",
+				size = Vector3.new(0.2, 0.98, 0.98),
+				offset = Vector3.new(0, 0.24, -0.95),
+				rotation = Vector3.new(0, 90, 0),
+				color = WARM,
+				material = "Neon",
+				transparency = 0.2,
+			},
+		},
+	},
+
+	-- Bruteforce Repeater, bentuk speed keluarga Pistol. Pistol yang sudah
+	-- dipasangi terlalu banyak hal.
+	--
+	-- Delapan potongan, dan itu batas atas yang dipakai sadar: dia satu-satunya
+	-- senjata yang cirinya SIBUK, bukan berat. Supaya sibuk tidak berubah jadi
+	-- gemuk, tiap potongannya justru yang paling kecil di keluarganya -- laras
+	-- 0.22 stud, rel 0.14, pembidik 0.1. Bandingkan dengan Magnum yang cuma
+	-- tujuh potongan tapi tiap potongannya dua kali lebih tebal.
+	weapon_repeater = {
+		id = "weapon_repeater",
+		name = "Bruteforce Repeater",
+		kind = "ranged",
+		muzzle = Vector3.new(0, 0.24, -3.3),
+		pieces = {
+			{
+				name = "Grip",
+				shape = "Block",
+				size = Vector3.new(0.36, 0.85, 0.46),
+				offset = Vector3.new(0, -0.3, 0.02),
+				rotation = Vector3.new(14, 0, 0),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Frame",
+				shape = "Block",
+				size = Vector3.new(0.38, 0.5, 1.3),
+				offset = Vector3.new(0, 0.2, -0.6),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "Barrel",
+				shape = "Cylinder",
+				size = Vector3.new(2.1, 0.22, 0.22),
+				offset = Vector3.new(0, 0.24, -2.25),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Shroud",
+				shape = "Block",
+				size = Vector3.new(0.26, 0.26, 0.9),
+				offset = Vector3.new(0, 0.24, -1.6),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Rail",
+				shape = "Block",
+				size = Vector3.new(0.14, 0.1, 1.1),
+				offset = Vector3.new(0, 0.48, -0.9),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Sight",
+				shape = "Block",
+				size = Vector3.new(0.1, 0.18, 0.14),
+				offset = Vector3.new(0, 0.6, -1.32),
+				color = DARK,
+				material = "Metal",
+			},
+			-- Magasin yang turun MELEWATI pegangan: ujung bawahnya 1.17 stud
+			-- sedangkan pegangan berhenti di 0.75. Itu satu-satunya potongan
+			-- yang menonjol ke bawah di seluruh keluarga pistol.
+			{
+				name = "MagLong",
+				shape = "Block",
+				size = Vector3.new(0.3, 1.25, 0.4),
+				offset = Vector3.new(0, -0.55, -0.42),
+				rotation = Vector3.new(6, 0, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Charge",
+				shape = "Block",
+				size = Vector3.new(0.1, 0.1, 1),
+				offset = Vector3.new(0.2, 0.3, -1.5),
+				color = ACCENT,
+				material = "Neon",
+				transparency = 0.2,
+			},
+		},
+	},
+
+	-- Honeypot, bentuk hp keluarga Pistol, dan yang paling mudah salah dari
+	-- keenamnya. Honeypot bukan senjata penembak: dia memasang umpan yang
+	-- menarik musuh mendekat. Jadi bentuknya setengah pistol, setengah alat
+	-- pasang.
+	--
+	-- Patokannya harus terlihat seperti alat yang MENARUH sesuatu, bukan alat
+	-- yang melubangi sesuatu, dan dua potongan yang membawanya: tabung
+	-- pelontar yang mendongak 18 derajat, dan kotak umpan yang menonjol di
+	-- sisi kanan. Larasnya sendiri sengaja yang terpendek di keluarga ini
+	-- (1.1 stud) supaya dia bukan bagian yang menarik mata duluan.
+	weapon_honeypot = {
+		id = "weapon_honeypot",
+		name = "Honeypot",
+		kind = "ranged",
+		muzzle = Vector3.new(0, 0.2, -2.35),
+		pieces = {
+			{
+				name = "Grip",
+				shape = "Block",
+				size = Vector3.new(0.4, 0.9, 0.5),
+				offset = Vector3.new(0, -0.3, 0.05),
+				rotation = Vector3.new(15, 0, 0),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Frame",
+				shape = "Block",
+				size = Vector3.new(0.46, 0.56, 1.25),
+				offset = Vector3.new(0, 0.2, -0.6),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "Barrel",
+				shape = "Cylinder",
+				size = Vector3.new(1.1, 0.34, 0.34),
+				offset = Vector3.new(0, 0.2, -1.78),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Tabung pelontar yang MENGHADAP SEDIKIT KE ATAS, 18 derajat.
+			-- Rotasi (18, 90, 0): yang 90 memutar sumbu silinder ke depan,
+			-- yang 18 mengangkat ujungnya. Sudut itu yang membuat alat ini
+			-- terbaca sebagai penaruh, bukan penembak -- benda yang keluar
+			-- dari sana jatuh di tanah, bukan menembus musuh.
+			{
+				name = "Launcher",
+				shape = "Cylinder",
+				size = Vector3.new(1, 0.44, 0.44),
+				offset = Vector3.new(0, 0.58, -1.35),
+				rotation = Vector3.new(18, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "LauncherMouth",
+				shape = "Cylinder",
+				size = Vector3.new(0.18, 0.56, 0.56),
+				offset = Vector3.new(0, 0.74, -1.83),
+				rotation = Vector3.new(18, 90, 0),
+				color = GUARD,
+				material = "Neon",
+				transparency = 0.25,
+			},
+			-- Kotak kecil yang menempel di sisi kanan: umpan yang akan
+			-- ditinggalkan di tanah. Dia menonjol ke samping, dan itu
+			-- disengaja -- tidak ada satu pun pistol lain yang siluetnya
+			-- tidak simetris.
+			{
+				name = "Pod",
+				shape = "Block",
+				size = Vector3.new(0.3, 0.44, 0.5),
+				offset = Vector3.new(0.34, 0.1, -0.9),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "PodLight",
+				shape = "Block",
+				size = Vector3.new(0.08, 0.2, 0.26),
+				offset = Vector3.new(0.51, 0.1, -0.9),
+				color = GUARD,
+				material = "Neon",
+			},
+		},
+	},
+
+	-- Kernel Panic, bentuk damage keluarga Granat. Kernel panic adalah saat
+	-- inti sistem operasi memutuskan bahwa melanjutkan lebih berbahaya daripada
+	-- berhenti, lalu menghentikan semuanya sekaligus. Ledakannya terlebar di
+	-- game.
+	--
+	-- Jadi dia dibuat paling berat di keluarganya lewat satu perbandingan:
+	-- tabung 1.45 stud pada badan sepanjang 3 stud. Fork Bomb tabungnya 0.72
+	-- pada badan 3.4 -- lebih panjang, tapi separuh tebalnya. Yang terbaca dari
+	-- jauh massa tabungnya, bukan pegangannya.
+	weapon_panic = {
+		id = "weapon_panic",
+		name = "Kernel Panic",
+		kind = "ranged",
+		muzzle = Vector3.new(0, 0.34, -2.5),
+		pieces = {
+			{
+				name = "Grip",
+				shape = "Block",
+				size = Vector3.new(0.42, 0.95, 0.52),
+				offset = Vector3.new(0, -0.34, 0.15),
+				rotation = Vector3.new(12, 0, 0),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Breech",
+				shape = "Block",
+				size = Vector3.new(0.9, 1, 0.95),
+				offset = Vector3.new(0, 0.34, -0.45),
+				color = DARK,
+				material = "Metal",
+			},
+			-- Diameter 1.45 stud: dua kali tabung Fork Bomb yang 0.72, di
+			-- badan yang justru lebih pendek. Itu seluruh idenya.
+			{
+				name = "Tube",
+				shape = "Cylinder",
+				size = Vector3.new(1.3, 1.45, 1.45),
+				offset = Vector3.new(0, 0.34, -1.62),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Flare",
+				shape = "Cylinder",
+				size = Vector3.new(0.35, 1.9, 1.9),
+				offset = Vector3.new(0, 0.34, -2.42),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Penyangga di bawah tabung. Tidak ada senjata lain yang punya
+			-- penyangga, dan itu yang membuat benda ini terbaca nyaris
+			-- terlalu besar untuk dipegang satu orang.
+			{
+				name = "Brace",
+				shape = "Block",
+				size = Vector3.new(0.26, 0.7, 0.8),
+				offset = Vector3.new(0, -0.25, -1.3),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "Core",
+				shape = "Ball",
+				size = Vector3.new(0.6, 0.6, 0.6),
+				offset = Vector3.new(0, 0.98, -0.7),
+				color = WARM,
+				material = "Neon",
+			},
+			{
+				name = "MouthGlow",
+				shape = "Cylinder",
+				size = Vector3.new(0.16, 1.5, 1.5),
+				offset = Vector3.new(0, 0.34, -2.3),
+				rotation = Vector3.new(0, 90, 0),
+				color = WARM,
+				material = "Neon",
+				transparency = 0.3,
+			},
+		},
+	},
+
+	-- Botnet Scatter, bentuk speed keluarga Granat. Botnet adalah pasukan mesin
+	-- bajakan yang menyerang serentak, jadi bentuknya memang harus terlihat
+	-- seperti beberapa benda yang diikat jadi satu, bukan satu benda.
+	--
+	-- Tiga tabung 0.46 stud dalam susunan segitiga, bukan empat sejajar:
+	-- segitiga tetap terbaca sebagai beberapa tabung dari sudut mana pun,
+	-- sementara empat yang disusun kotak menyatu jadi satu balok begitu
+	-- dilihat dari samping.
+	weapon_botnet = {
+		id = "weapon_botnet",
+		name = "Botnet Scatter",
+		kind = "ranged",
+		muzzle = Vector3.new(0, 0.3, -2.6),
+		pieces = {
+			{
+				name = "Grip",
+				shape = "Block",
+				size = Vector3.new(0.4, 0.92, 0.5),
+				offset = Vector3.new(0, -0.32, 0.12),
+				rotation = Vector3.new(12, 0, 0),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Receiver",
+				shape = "Block",
+				size = Vector3.new(0.85, 0.85, 0.9),
+				offset = Vector3.new(0, 0.3, -0.5),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "TubeTop",
+				shape = "Cylinder",
+				size = Vector3.new(1.7, 0.5, 0.5),
+				offset = Vector3.new(0, 0.72, -1.7),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "TubeLeft",
+				shape = "Cylinder",
+				size = Vector3.new(1.7, 0.5, 0.5),
+				offset = Vector3.new(-0.4, 0.08, -1.7),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "TubeRight",
+				shape = "Cylinder",
+				size = Vector3.new(1.7, 0.5, 0.5),
+				offset = Vector3.new(0.4, 0.08, -1.7),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Ikatan yang menahan ketiga tabung. Tanpa dia ketiganya terbaca
+			-- sebagai satu tabung gemuk dari jauh, dan seluruh idenya hilang.
+			{
+				name = "Clamp",
+				shape = "Block",
+				size = Vector3.new(1.08, 1.05, 0.22),
+				offset = Vector3.new(0, 0.32, -2.2),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "Glow",
+				shape = "Block",
+				size = Vector3.new(0.7, 0.1, 0.5),
+				offset = Vector3.new(0, 0.3, -0.98),
+				color = ACCENT,
+				material = "Neon",
+				transparency = 0.2,
+			},
+		},
+	},
+
+	-- Sandbox Charge, bentuk hp keluarga Granat. Sandbox adalah wadah terisolasi
+	-- tempat kode mencurigakan dijalankan supaya kalau dia jahat, yang rusak
+	-- cuma wadahnya.
+	--
+	-- Jadi senjata ini satu-satunya yang ujungnya KOSONG: bukan laras tertutup,
+	-- melainkan rangka terbuka empat rel dengan cincin di depannya, dan 1.1
+	-- stud udara di dalamnya. Ruang kosong itu tanda pengenalnya, dan moncongnya
+	-- sengaja ditaruh DI DALAM kurungan supaya kilatan tembakannya muncul di
+	-- tengah ruang itu.
+	--
+	-- Delapan potongan, sama dengan Repeater, dan alasannya berbeda: kurungan
+	-- yang terbaca butuh empat rel, dan tidak ada cara menggambar rangka
+	-- terbuka dengan potongan lebih sedikit tanpa dia berubah jadi corong.
+	weapon_sandbox = {
+		id = "weapon_sandbox",
+		name = "Sandbox Charge",
+		kind = "ranged",
+		muzzle = Vector3.new(0, 0.3, -2.45),
+		pieces = {
+			{
+				name = "Grip",
+				shape = "Block",
+				size = Vector3.new(0.42, 0.92, 0.5),
+				offset = Vector3.new(0, -0.32, 0.12),
+				rotation = Vector3.new(12, 0, 0),
+				color = DARK,
+				material = "SmoothPlastic",
+			},
+			{
+				name = "Breech",
+				shape = "Block",
+				size = Vector3.new(0.8, 0.9, 1),
+				offset = Vector3.new(0, 0.3, -0.55),
+				color = DARK,
+				material = "Metal",
+			},
+			{
+				name = "Mouth",
+				shape = "Cylinder",
+				size = Vector3.new(0.3, 0.8, 0.8),
+				offset = Vector3.new(0, 0.3, -1.2),
+				rotation = Vector3.new(0, 90, 0),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "CageTopLeft",
+				shape = "Block",
+				size = Vector3.new(0.1, 0.1, 1.3),
+				offset = Vector3.new(-0.38, 0.6, -1.95),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "CageTopRight",
+				shape = "Block",
+				size = Vector3.new(0.1, 0.1, 1.3),
+				offset = Vector3.new(0.38, 0.6, -1.95),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "CageLowLeft",
+				shape = "Block",
+				size = Vector3.new(0.1, 0.1, 1.3),
+				offset = Vector3.new(-0.38, 0, -1.95),
+				color = STEEL,
+				material = "Metal",
+			},
+			{
+				name = "CageLowRight",
+				shape = "Block",
+				size = Vector3.new(0.1, 0.1, 1.3),
+				offset = Vector3.new(0.38, 0, -1.95),
+				color = STEEL,
+				material = "Metal",
+			},
+			-- Cincin hijau di ujung kurungan. Dia bukan hiasan: dia yang
+			-- MENGGAMBAR ruang kosongnya. Empat rel setebal 0.1 stud sendirian
+			-- terlalu tipis untuk terbaca dari 60 stud, dan tanpa cincin ini
+			-- ujung senjatanya cuma terlihat kosong, bukan terlihat sebagai
+			-- kurungan.
+			{
+				name = "CageRing",
+				shape = "Cylinder",
+				size = Vector3.new(0.14, 1.08, 1.08),
+				offset = Vector3.new(0, 0.3, -2.55),
+				rotation = Vector3.new(0, 90, 0),
+				color = GUARD,
+				material = "Neon",
+				transparency = 0.25,
+			},
+		},
+	},
 }
 
 function WeaponVisuals.get(weaponId: string): Weapon?
