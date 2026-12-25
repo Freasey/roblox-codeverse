@@ -331,7 +331,7 @@ local function spawnMuzzleFlash(origin: CFrame, scale: number, tint: Color3?)
 	light.Parent = flash
 end
 
-local function spawnTracer(origin: CFrame, length: number, thickness: number?)
+local function spawnTracer(origin: CFrame, length: number, thickness: number?, tint: Color3?)
 	-- Satu Part panjang dan tipis, bukan proyektil yang benar-benar terbang.
 	-- Peluru yang terbang perlu simulasi tiap frame dan akan tertinggal di
 	-- belakang damage yang sudah diterapkan server seketika, pemain akan
@@ -341,7 +341,12 @@ local function spawnTracer(origin: CFrame, length: number, thickness: number?)
 		"Tracer",
 		Vector3.new(gauge, gauge, length),
 		origin * CFrame.new(0, 0, -length / 2),
-		Color3.fromRGB(180, 235, 255)
+		-- Ikut aksen senjatanya, dengan alasan yang sama seperti kilatan
+		-- moncong: garis tembakan adalah bagian tembakan yang paling lama
+		-- terlihat di layar, jadi kalau ada satu benda yang harus membawa warna
+		-- peran, dia yang paling berhak. Putih kebiruan tinggal jadi cadangan
+		-- untuk senjata yang tidak punya aksen, yaitu ketiga bentuk dasar.
+		tint or Color3.fromRGB(180, 235, 255)
 	)
 	tracer.Transparency = 0.25
 	Debris:AddItem(tracer, TRACER_LIFETIME + 0.02)
@@ -474,7 +479,7 @@ local function spawnChargedShot(
 			end
 			orb:Destroy()
 			spawnMuzzleFlash(origin, 2, tint)
-			spawnTracer(origin, 110, 0.32)
+			spawnTracer(origin, 110, 0.32, tint)
 			if mine then
 				CameraController.shake(0.16)
 			end
@@ -579,7 +584,23 @@ local function onAttackSeq(character: Model)
 				elseif move == "hold_spin" then
 					spawnSwingArc(at)
 				else
+					-- `hold_shoot`, dan satu-satunya yang memakainya sekarang
+					-- Dictionary Attack. Garisnya WAJIB ada di sini.
+					--
+					-- Selama ini pelurunya datang dari siaran `ProjectileFired`
+					-- per detak, jadi waktu siaran itu dihapus (lihat `runShot`
+					-- di CombatService) tembakan yang ditahan kehilangan garis
+					-- tembakannya sama sekali dan tinggal kilatan di moncong.
+					-- Ini satu-satunya gerakan tembak yang efeknya BUKAN sekali
+					-- jalan, jadi dia satu-satunya yang luput dari pemeriksaan
+					-- cabang per nama gerakan.
+					--
+					-- Ukurannya disamakan dengan `shoot_fast`, karena senjatanya
+					-- sama: garis yang lebih tebal dari serangan ringan senapan
+					-- yang sama akan membuat kemampuan menahan terlihat lebih
+					-- besar daripada yang sebenarnya dia lakukan.
 					spawnMuzzleFlash(at, 0.65, tint)
+					spawnTracer(at, 55, 0.09, tint)
 				end
 				task.wait(cycle)
 			end
@@ -615,7 +636,7 @@ local function onAttackSeq(character: Model)
 		spawnChargedShot(hand, muzzle, tint, mine, if type(windup) == "number" then windup else nil)
 	elseif move == "shoot_heavy" then
 		spawnMuzzleFlash(origin, 1.7, tint)
-		spawnTracer(origin, 90, 0.26)
+		spawnTracer(origin, 90, 0.26, tint)
 		if mine then
 			CameraController.shake(0.11)
 		end
@@ -625,13 +646,13 @@ local function onAttackSeq(character: Model)
 		-- yang tidak pernah padam, dan layar yang berguncang tiap kali akan
 		-- membuat pemainnya tidak bisa membidik sama sekali.
 		spawnMuzzleFlash(origin, 0.65, tint)
-		spawnTracer(origin, 55, 0.09)
+		spawnTracer(origin, 55, 0.09, tint)
 		if mine then
 			CameraController.shake(0.012)
 		end
 	elseif kind == "ranged" then
 		spawnMuzzleFlash(origin, 1, tint)
-		spawnTracer(origin, 70)
+		spawnTracer(origin, 70, nil, tint)
 		-- Guncangan kecil hanya untuk pemain yang menembak sendiri. Layar yang
 		-- ikut berguncang tiap kali rekan setim menembak akan bergetar terus
 		-- sepanjang wave.

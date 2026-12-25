@@ -1342,7 +1342,26 @@ SEMUA client, dan empat pemain bersamaan membuat tiga puluh enam. Lemparan tetap
 menyiarkan proyektilnya, karena granat yang terbang pelan memang harus bisa
 dikejar mata.
 
-Belum terbukti: dua-duanya lulus tes dan type check, tapi keduanya soal apa yang
+Menghapus siaran itu meninggalkan satu lubang yang tidak ketahuan sampai sesi
+desain membaca diff-nya. Dictionary Attack adalah SATU-SATUNYA tembakan yang
+ditahan, dan loop gerakan tahan di FxController cuma menggambar kilatan moncong,
+karena pelurunya selama ini memang datang dari siaran per detak itu. Jadi
+kemampuan itu sempat tidak punya garis tembakan sama sekali. Sekarang loop-nya
+menggambar tracer juga, seukuran serangan ringan senapan yang sama.
+
+Pelajarannya: efek yang digambar per nama gerakan diperiksa satu per satu waktu
+siarannya dihapus, tapi gerakan tahan tidak punya cabang per nama, dia punya satu
+cabang `else` untuk semuanya. Yang luput dari pemeriksaan bukan kasus yang sulit,
+melainkan kasus yang bentuknya berbeda dari yang lain.
+
+Sekalian, `spawnTracer` sekarang menerima warna. Sebelumnya warnanya tetap putih
+kebiruan, jadi klaim bahwa tracer mengikuti aksen senjatanya cuma berlaku untuk
+sapuan kipas. Alasan dia layak ikut: garis tembakan adalah bagian tembakan yang
+paling lama terlihat di layar, jadi kalau ada satu benda yang harus membawa warna
+peran, dia yang paling berhak. Putih kebiruan tinggal jadi cadangan untuk ketiga
+bentuk dasar, yang memang tidak punya aksen.
+
+Belum terbukti: semuanya lulus tes dan type check, tapi semuanya soal apa yang
 TERLIHAT, dan tidak satu pun bisa dinilai tanpa menjalankannya di Studio.
 
 ## 5. Yang menunggu tindakan di Studio
