@@ -41,25 +41,30 @@ local Visuals: any = luau.load(
 local FPS = 60
 local LEAD, TAIL = 12, 24
 
-local function simulate(move: string, hold: number)
+local function simulate(move: string, hold: number, shots: number, interval: number)
 	local current = {}
 	for _, name in Poses.JOINTS do
 		current[name] = table.clone(Poses.solve("idle", 0, 0)[name])
 	end
 	local duration = Poses.attackDuration(move)
 	local active = if hold > 0 then hold else duration
-	local total = LEAD + math.ceil(active * FPS) + TAIL
+	local gap = math.ceil(interval * FPS)
+	local linger = if Poses.aimRest(move) then math.ceil(Poses.AIM_LINGER * FPS) else 0
+	local total = LEAD + (shots - 1) * gap + math.ceil(active * FPS) + linger + TAIL
+	local aimLeft = 0
 	local frames, marks = {}, {}
 	local t, left = 1, 0
 	local dt = 1 / FPS
 	for frame = 1, total do
 		local target = Poses.solve("idle", 0, 0)
-		if frame == LEAD then
+		local since = frame - LEAD
+		if since == 0 or (shots > 1 and since > 0 and since % gap == 0 and since / gap < shots) then
 			t, left = 0, hold
 		end
 		local attacking = {}
 		local mark = -1
 		if t < 1 then
+			aimLeft = Poses.AIM_LINGER
 			t += dt / duration
 			if left > 0 then
 				left -= dt
@@ -69,6 +74,15 @@ local function simulate(move: string, hold: number)
 			for name, value in Poses.attack(move, t) do
 				target[name] = value
 				attacking[name] = true
+			end
+		elseif aimLeft > 0 then
+			aimLeft -= dt
+			local rest = Poses.aimRest(move)
+			if rest then
+				for name, value in rest do
+					target[name] = value
+					attacking[name] = true
+				end
 			end
 		end
 		local out = {}
@@ -115,7 +129,11 @@ for _, familyId in Families.ORDER do
 				then (a.windup or 0) + a.channelSeconds
 				else 0
 			local move = Poses.moveFor(a.kind, slot, id, hold > 0)
-			local frames, marks = simulate(move, hold)
+			-- Serangan ringan jarak jauh diperlihatkan seperti tombolnya ditekan
+			-- terus: beberapa tembakan berjeda cooldown.
+			local shots = if slot == "light" and visual.kind == "ranged" and a.cooldown <= 1.2 then 4 else 1
+			local interval = math.max(a.cooldown, Poses.attackDuration(move))
+			local frames, marks = simulate(move, hold, shots, interval)
 			table.insert(skills, {
 				slot = slot,
 				name = a.name,

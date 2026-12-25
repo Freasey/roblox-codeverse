@@ -1149,7 +1149,27 @@ end
 
 local function shootPose(t: number): Pose
 	local kick = recoil(t, 0.25)
-	return aim(1.35 + 0.22 * kick, 0.2 + 0.2 * kick, 0.1 * kick, 0.32 * kick, -0.12, 0.5)
+	-- Hentakan = senjata terdorong MUNDUR (bahu turun, siku menekuk) sambil
+	-- moncong mendongak. Bahu yang maju terbaca sebagai menyodok.
+	return aim(1.35 - 0.3 * kick, 0.2 + 0.55 * kick, 0.16 * kick, 0.45 * kick, -0.12, 0.5)
+end
+
+-- TETAP MEMBIDIK SESUDAH MENEMBAK
+--
+-- Tanpa ini tiap peluru mengangkat lengan dari pinggang lalu menurunkannya
+-- lagi, dan gerakan naik-turun itu jauh lebih besar daripada hentakannya:
+-- yang terlihat ayunan lengan, bukan tembakan.
+Poses.AIM_LINGER = 1
+
+-- Pose bidik yang ditahan sesudah gerakan `move`; nil untuk gerakan yang bukan
+-- tembakan.
+function Poses.aimRest(move: string): Pose?
+	if move:find("launch") then
+		return aim(1.15, 0.45, 0, 0, -0.1, 0.5)
+	elseif move:find("shoot") then
+		return aim(1.35, 0.2, 0, 0, -0.12, 0.5)
+	end
+	return nil
 end
 
 local MOVE_POSES: { [string]: (number) -> Pose } = {

@@ -81,6 +81,8 @@ type Entry = {
 	attackKind: string,
 	-- Sisa waktu gerakan tahan; 0 untuk serangan sekali jalan.
 	holdLeft: number,
+	-- Sisa waktu menahan bidikan sesudah tembakan.
+	aimLeft: number,
 	-- Kemajuan gerakan mendarat, 0..1, dan sekeras apa pendaratannya.
 	landT: number,
 	landStrength: number,
@@ -177,6 +179,7 @@ local function track(character: Model)
 		attackT = 1,
 		attackKind = "melee",
 		holdLeft = 0,
+		aimLeft = 0,
 		landT = 1,
 		landStrength = 0,
 		wasGrounded = true,
@@ -416,6 +419,7 @@ local function update(entry: Entry, dt: number)
 	-- menembak sambil berlari tanpa larinya terputus.
 	local attacking: { [string]: boolean } = {}
 	if entry.attackT < 1 then
+		entry.aimLeft = Poses.AIM_LINGER
 		entry.attackT += dt / Poses.attackDuration(entry.attackKind)
 		if entry.holdLeft > 0 then
 			-- Gerakan tahan diulang sampai kemampuannya habis.
@@ -426,6 +430,15 @@ local function update(entry: Entry, dt: number)
 		for name, value in overlay do
 			target[name] = value
 			attacking[name] = true
+		end
+	elseif entry.aimLeft > 0 then
+		entry.aimLeft -= dt
+		local rest = Poses.aimRest(entry.attackKind)
+		if rest ~= nil then
+			for name, value in rest do
+				target[name] = value
+				attacking[name] = true
+			end
 		end
 	end
 
