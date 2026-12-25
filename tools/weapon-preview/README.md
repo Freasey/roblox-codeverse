@@ -54,7 +54,21 @@ Hasil dump (`weapons.js`, `weapons.json`) **tidak di-commit**. File hasil dump
 yang ikut masuk repo persis jadi sumber kebenaran kedua yang mau dihindari
 seluruh alat ini.
 
-## Kontrol di halaman
+## Gerakan yang dipakai game: `gerakan.html`
+
+Animasi di `index.html` adalah tebakan tulisan tangan dan **tidak** membaca
+`Poses.luau`. Untuk menilai gerakan, pakai `gerakan.html`:
+
+```powershell
+lune run tools/weapon-preview/dump_moves
+```
+
+Nama gerakan, sudut sendi, dan peredamannya berasal dari `Poses.luau`; cuma
+bentuk boneka dan efek tembakannya yang dikira-kira. Jalankan ulang setiap
+`Poses.luau` berubah. `#strip=1&w=<id>&s=<slot>` memperlihatkan cuplikan
+berurutan, `#sheet=<slot>` semua senjata sekaligus.
+
+## Kontrol di `index.html`
 
 | Tombol | Guna |
 | --- | --- |

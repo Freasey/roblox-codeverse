@@ -73,6 +73,7 @@ Poses.JOINTS = {
 	"LeftElbow",
 	"RightShoulder",
 	"RightElbow",
+	"RightWrist",
 	"LeftHip",
 	"LeftKnee",
 	"LeftAnkle",
@@ -480,6 +481,13 @@ Poses.MOVES = {
 	"launch",
 	"launch_heavy",
 	"deploy",
+	"strike",
+	"chop",
+	"thrust",
+	"bash",
+	"hold_shoot",
+	"hold_launch",
+	"hold_spin",
 }
 
 -- Durasi tiap gerakan, dalam detik.
@@ -530,6 +538,17 @@ Poses.ATTACK_DURATION = {
 	launch = 0.34,
 	launch_heavy = 0.6,
 	deploy = 0.65,
+	strike = 0.42,
+	chop = 0.5,
+	-- Debug Rod memukul tiap 0.3 detik, jadi tusukannya harus lebih pendek.
+	thrust = 0.28,
+	bash = 0.4,
+	-- Tiga gerakan TAHAN: angkanya lama SATU putaran, bukan lama kemampuannya.
+	-- Controller mengulangnya selama atribut `AttackHold`. Dua yang pertama
+	-- disamakan dengan `tickSeconds`, jadi satu hentakan per peluru.
+	hold_shoot = 0.12,
+	hold_launch = 0.2,
+	hold_spin = 0.5,
 } :: { [string]: number }
 
 -- Nama gerakan untuk sebuah kemampuan. Ditulis di sini, bukan di server
@@ -577,6 +596,13 @@ local FIREARMS: { [string]: boolean } = {
 }
 Poses.FIREARMS = FIREARMS
 
+local MELEE_LIGHT: { [string]: string } = {
+	weapon_starter = "strike",
+	weapon_hammer = "chop",
+	weapon_rod = "thrust",
+	weapon_shield = "bash",
+}
+
 local LAUNCHERS: { [string]: boolean } = {
 	weapon_boss_a = true,
 	weapon_panic = true,
@@ -589,7 +615,22 @@ local SHOT_MOVES: { [string]: string } = {
 	weapon_repeater = "shoot_fast",
 }
 
-function Poses.moveFor(kind: string, slot: string, weaponId: string?): string
+function Poses.moveFor(kind: string, slot: string, weaponId: string?, held: boolean?): string
+	-- Kemampuan yang berdetak selama beberapa detik punya gerakan berulang.
+	if held then
+		if kind == "shot" then
+			return "hold_shoot"
+		elseif kind == "lob" then
+			return "hold_launch"
+		elseif kind == "spin" then
+			return "hold_spin"
+		end
+	end
+	-- Empat bentuk wrench bentuknya tidak mirip, jadi serangan ringannya juga
+	-- tidak: pukul, hantam, tusuk, bentur.
+	if kind == "arc" and slot == "light" and weaponId ~= nil and MELEE_LIGHT[weaponId] then
+		return MELEE_LIGHT[weaponId]
+	end
 	local firearm = weaponId ~= nil and FIREARMS[weaponId]
 
 	if kind == "arc" then
@@ -699,33 +740,27 @@ local function arcPose(t: number, heavy: boolean): Pose
 		}
 	end
 
-	-- Yang berat memutar SELURUH badan lewat `Root`, bukan cuma pinggang.
-	-- Ayunan 180 derajat yang pinggangnya saja yang berputar membuat kaki
-	-- tetap menghadap depan sementara dada menghadap samping, dan itu terbaca
-	-- sebagai badan yang terpelintir, bukan sebagai ayunan bertenaga.
-	-- Putaran badan DIKEMBALIKAN di seperlima terakhir. Tanpa ini ayunan
-	-- berat berakhir dengan seluruh badan masih terputar 36 derajat, dan
-	-- karena lapisan serangan berhenti seketika di t=1, yang menarik badan
-	-- kembali lurus cuma peredam di CharacterAnimatorController -- terlihat
-	-- sebagai pemain yang berputar sendiri sesudah ayunannya selesai.
-	--
-	-- Ini cacat lama, bukan bagian keluarga Pistol dan Granat. Ketahuan waktu
-	-- test "gerakan yang memutar badan mengembalikannya" diperluas dari lima
-	-- gerakan yang diketik tangan ke seluruh Poses.MOVES.
-	local recover = 1 - seg(t, 0.8, 1)
+	-- Setengah lingkaran MENDATAR, dari kiri ke kanan: lengan dan wrench
+	-- ditahan setinggi dada, yang berputar pinggang dan `Root`, jadi kakinya
+	-- ikut. Versi lama menaik-turunkan bahu dan berakhir dengan wrench
+	-- mendongak, terbaca sebagai cungkilan, bukan sapuan.
+	local ready = seg(t, 0, 0.3) * (1 - seg(t, 0.82, 1))
+	-- +1 = terputar ke kiri, -1 = ke kanan. Sapuannya punya jam sendiri:
+	-- `strike` di atas baru mencapai 1 di t = 1, sesudah lengannya turun.
+	local sweep = seg(t, 0.42, 0.68)
+	local turn = (seg(t, 0, 0.38) - 2 * sweep * sweep) * (1 - seg(t, 0.82, 1))
+	local shoulder = 1.3 * ready
+	local elbow = 0.25 * ready
 
 	return {
-		Root = j(0, (0.5 * raise - 0.62 * strike * recover) * SWING_SIGN, 0, -0.32 * raise),
-		RightShoulder = j((-2 * raise + 1.75 * strike) * SWING_SIGN, 0, 0.25 + 0.5 * raise),
-		RightElbow = j((1.75 * raise + 0.1) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-1.1 * raise - 0.3 * strike) * SWING_SIGN, 0, -0.25 - 0.3 * raise),
-		LeftElbow = j((1.2 + 0.4 * raise) * SWING_SIGN, 0, 0),
-		Waist = j(
-			-0.1 + 0.12 * raise - 0.3 * strike,
-			(0.42 * raise - 0.5 * strike) * SWING_SIGN,
-			0
-		),
-		Neck = j(0.12 * strike, (-0.3 * raise + 0.35 * strike) * SWING_SIGN, 0),
+		Root = j(0, 0.5 * turn * SWING_SIGN, 0, -0.3 * ready),
+		RightShoulder = j(shoulder * SWING_SIGN, 0, 0.35 * ready),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j(-(shoulder + elbow) * SWING_SIGN, 0, 0),
+		LeftShoulder = j(0.7 * ready * SWING_SIGN, 0, -0.5 * ready),
+		LeftElbow = j((0.6 + 0.3 * ready) * SWING_SIGN, 0, 0),
+		Waist = j(-0.1 * ready, 0.75 * turn * SWING_SIGN, 0),
+		Neck = j(0, -0.45 * turn * SWING_SIGN, 0),
 	}
 end
 
@@ -743,22 +778,28 @@ local function leapPose(t: number): Pose
 	local hit = slam * slam
 	local rise = easeOut(settle)
 
-	-- Palu diangkat tinggi di atas kepala selama melayang, lalu dibanting.
-	local overhead = math.max(load * 0.6, lift)
+	-- Palu naik lewat DEPAN ke atas kepala, ditahan selama melayang, lalu
+	-- dibanting ke depan-bawah. `head` = arah kepala palu: 0 ke depan, pi/2
+	-- ke atas.
+	local raised = seg(t, 0.05, 0.4)
+	local shoulder = 2.8 * raised - 2.0 * hit - 0.8 * rise
+	local elbow = 0.6 * raised - 0.5 * hit - 0.1 * rise
+	local head = 2.0 * raised - 2.5 * hit + 0.5 * rise
 
 	return {
 		Root = j(
-			-0.5 * load + 0.3 * lift + 0.45 * hit - 0.45 * rise,
+			-0.3 * load + 0.2 * lift - 0.3 * hit + 0.3 * rise,
 			0,
 			0,
 			-0.75 * load + 2.4 * lift - 0.9 * hit + 0.9 * rise
 		),
-		RightShoulder = j((-2.6 * overhead + 2.3 * hit - 2.3 * rise) * SWING_SIGN, 0, 0.3),
-		RightElbow = j((1.4 * overhead + 0.1) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-2.3 * overhead + 2 * hit - 2 * rise) * SWING_SIGN, 0, -0.3),
-		LeftElbow = j((1.2 * overhead + 0.1) * SWING_SIGN, 0, 0),
-		Waist = j(0.25 * load - 0.2 * lift + 0.5 * hit - 0.5 * rise, 0, 0),
-		Neck = j(-0.2 * overhead + 0.3 * hit - 0.3 * rise, 0, 0),
+		RightShoulder = j(shoulder * SWING_SIGN, 0, 0.2),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j(head - (shoulder + elbow) * SWING_SIGN, 0, 0),
+		LeftShoulder = j(shoulder * SWING_SIGN, 0, -0.3),
+		LeftElbow = j(elbow * SWING_SIGN, 0, 0),
+		Waist = j(0.15 * lift - 0.5 * hit + 0.5 * rise, 0, 0),
+		Neck = j(-0.2 * lift + 0.3 * hit - 0.3 * rise, 0, 0),
 		-- Lutut tertekuk saat menolak DAN saat mendarat, lurus saat melayang.
 		LeftHip = j((-0.9 * load - 0.5 * lift + 1 * hit - 1 * rise) * SWING_SIGN, 0, 0),
 		LeftKnee = j((1.5 * load + 0.9 * lift + 1.4 * hit - 1.4 * rise) * SWING_SIGN, 0, 0),
@@ -809,20 +850,16 @@ local function pushPose(t: number): Pose
 	local coil = load * (1 - lunge)
 	local drive = lunge * lunge * (1 - rebound)
 	local kick = hump(rebound) * (1 - settle)
-	-- Pemulihan dibuat naik-lalu-turun, bukan naik saja: `easeOut(settle)`
-	-- bernilai 1 di akhir gerakan, dan itu meninggalkan badan condong
-	-- permanen sampai sistem peredam menariknya balik.
-	local back = hump(settle)
 
 	return {
-		Root = j(0.22 * coil + 0.3 * drive - 0.18 * kick - 0.34 * back, 0, 0, -0.45 * coil),
+		Root = j(0.1 * coil - 0.3 * drive + 0.12 * kick, 0, 0, -0.45 * coil),
 		-- Kedua lengan menekuk rapat ke badan saat menarik, lalu menjulur
 		-- bersama. Perisai yang didorong satu tangan terbaca sebagai pukulan.
 		RightShoulder = j((-0.5 - 0.7 * coil + 0.55 * drive) * SWING_SIGN, 0, 0.45 - 0.2 * coil),
 		RightElbow = j((1.5 + 0.5 * coil - 1.1 * drive) * SWING_SIGN, 0, 0),
 		LeftShoulder = j((-0.5 - 0.7 * coil + 0.55 * drive) * SWING_SIGN, 0, -0.45 + 0.2 * coil),
 		LeftElbow = j((1.5 + 0.5 * coil - 1.1 * drive) * SWING_SIGN, 0, 0),
-		Waist = j(0.3 * coil + 0.25 * drive - 0.3 * kick - 0.25 * back, 0, 0),
+		Waist = j(0.2 * coil - 0.25 * drive + 0.15 * kick, 0, 0),
 		Neck = j(-0.15 * coil + 0.1 * drive, 0, 0),
 		LeftHip = j((-0.7 * coil + 0.3 * drive) * SWING_SIGN, 0, 0),
 		LeftKnee = j((1.1 * coil + 0.2 * drive) * SWING_SIGN, 0, 0),
@@ -831,182 +868,108 @@ local function pushPose(t: number): Pose
 	}
 end
 
--- Lemparan. Tangan BUKAN yang melempar: pinggul berputar lebih dulu, dada
--- menyusul, tangan jadi ujung pecut yang lepas paling akhir. Urutan itu yang
--- membedakan lemparan dari sekadar mengibaskan lengan ke depan.
+-- MEMBIDIK
 --
--- Sesudah lepas, tangannya tetap meneruskan ayunan ke seberang badan. Gerakan
--- yang berhenti tepat di titik lepas terbaca seperti rem, bukan seperti
--- lemparan.
--- Hentakan senapan besar. Bentuknya sama dengan `shoot` -- naik cepat, turun
--- pelan -- tapi semua angkanya dikalikan, dan satu hal ditambahkan yang tidak
--- dipunyai hentakan kecil: BADAN ikut mundur. Itu yang membedakan senjata yang
--- menendang dari senjata yang berdecit.
+-- Sudut bahu dan siku POSITIF berarti ke DEPAN (lihat kepala berkas). Versi
+-- pertama gerakan tembak memakai angka negatif: lengannya ke belakang punggung
+-- dan moncongnya menunjuk lantai.
+--
+-- Senjata dilas ke telapak dengan laras menghadap depan saat lengan
+-- TERGANTUNG, jadi lengan yang diangkat ke depan ikut mengangkat larasnya.
+-- Pergelangan yang meluruskannya lagi. `lift` adalah sudut laras terhadap
+-- horizontal: 0 mendatar, positif mendongak.
+local function aim(
+	shoulder: number,
+	elbow: number,
+	waist: number,
+	lift: number,
+	spreadRight: number,
+	spreadLeft: number
+): Pose
+	return {
+		RightShoulder = j(shoulder * SWING_SIGN, 0, spreadRight),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j((lift - waist) - (shoulder + elbow) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((shoulder - 0.1) * SWING_SIGN, 0, spreadLeft),
+		LeftElbow = j((elbow + 0.15) * SWING_SIGN, 0, 0),
+		Waist = j(waist, 0, 0),
+		Neck = j(-waist * 0.6, 0, 0),
+	}
+end
+
+local function recoil(t: number, peak: number): number
+	return if t < peak then t / peak else 1 - (t - peak) / (1 - peak)
+end
+
 local function shootHeavyPose(t: number): Pose
-	-- Puncaknya lebih awal daripada `shoot` (0.18 lawan 0.25) dan turunnya
-	-- lebih lama. Senjata berat menendang lebih cepat daripada yang ringan,
-	-- yang lama justru pulihnya.
-	local kick = if t < 0.18 then t / 0.18 else 1 - (t - 0.18) / 0.82
-	local settle = seg(t, 0.35, 1)
-
-	return {
-		-- Laras terangkat 0.62 radian, dua kali lipat `shoot`. Di senjata
-		-- sepanjang 3 stud itu memindahkan moncongnya hampir satu stud ke atas.
-		RightShoulder = j((-1.2 - 0.62 * kick) * SWING_SIGN, 0, 0.2),
-		RightElbow = j((0.5 + 0.5 * kick) * SWING_SIGN, 0, 0),
-		-- Tangan kiri menahan pergelangan kanan, jadi dia ikut naik hampir
-		-- sebanyak yang kanan. Tangan kiri yang diam saat yang kanan tersentak
-		-- terbaca sebagai dua lengan yang tidak saling kenal.
-		LeftShoulder = j((-1.1 - 0.5 * kick) * SWING_SIGN, 0, -0.38),
-		LeftElbow = j((0.8 + 0.4 * kick) * SWING_SIGN, 0, 0),
-		Waist = j(-0.06 - 0.3 * kick + 0.04 * settle, 0, 0),
-		Neck = j(0.08 + 0.22 * kick, 0, 0),
-		Root = j(0, 0, 0, -0.12 * kick),
-	}
+	local kick = recoil(t, 0.18)
+	local pose = aim(1.35 + 0.4 * kick, 0.15 + 0.35 * kick, 0.26 * kick, 0.6 * kick, -0.12, 0.5)
+	pose.Root = j(0, 0, 0, -0.1 * kick)
+	return pose
 end
 
--- Hentakan senapan serbu. Cuma 0.10 detik, jadi seluruh gerakannya harus
--- selesai dalam enam frame pada 60 fps. Yang tersisa pada durasi sependek itu
--- cuma satu hal: getaran laras. Badan sengaja TIDAK ikut -- pada 0.11 detik
--- per tembakan, badan yang ikut bergerak tiap kali akan terlihat kejang.
 local function shootFastPose(t: number): Pose
-	local kick = if t < 0.3 then t / 0.3 else 1 - (t - 0.3) / 0.7
-
-	return {
-		RightShoulder = j((-1.28 - 0.14 * kick) * SWING_SIGN, 0, 0.16),
-		RightElbow = j((0.58 + 0.1 * kick) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-1.18 - 0.1 * kick) * SWING_SIGN, 0, -0.44),
-		LeftElbow = j((0.88 + 0.08 * kick) * SWING_SIGN, 0, 0),
-		Waist = j(-0.08 - 0.03 * kick, 0, 0),
-		Neck = j(0.1, 0, 0),
-	}
+	local kick = recoil(t, 0.3)
+	return aim(1.3 + 0.12 * kick, 0.22 + 0.1 * kick, -0.04, 0.16 * kick, -0.12, 0.5)
 end
 
--- Pelontar yang ditembakkan dari bahu, dan ini gerakan yang sebelumnya TIDAK
--- ADA: `lob` dan `deploy` dua-duanya memutar lemparan tangan. Fork Bomb,
--- Kernel Panic, Botnet Scatter, dan Sandbox Charge semuanya pelontar bertabung,
--- dan pemain yang melihat rekannya melempar granat overhand sambil memegang
--- tabung sepanjang tiga stud melihat dua benda yang tidak nyambung.
---
--- Bedanya dengan lemparan ada pada arahnya: lemparan berputar di bidang
--- samping, peluncuran bergerak di garis maju-mundur. Tidak ada tarikan ke
--- belakang sama sekali -- yang dilontarkan sudah ada di dalam tabung.
--- Tembakan besar: tahan dulu, baru lepas. Bentuknya kebalikan dari ketiga
--- hentakan lain -- di sana tendangan datang di awal dan sisanya pemulihan, di
--- sini dua pertiga klip habis SEBELUM apa pun terjadi.
---
--- Itu yang membuatnya terbaca sebagai tembakan yang mahal, dan itu juga alasan
--- gerakan ini tidak dipakai di slot pertama: menahan setengah detik sebelum
--- tiap tembakan akan terasa seperti game yang lag.
 local function shootChargedPose(t: number): Pose
-	-- Mengunci badan: bahu turun sedikit, siku merapat, kepala menunduk ke
-	-- garis bidik.
 	local brace = seg(t, 0, 0.45) * (1 - seg(t, 0.78, 1))
 	local hold = seg(t, 0.45, 0.6)
 	local fire = if t < 0.66 then seg(t, 0.6, 0.66) else 1 - seg(t, 0.66, 1)
-	-- Getaran halus selama menahan. Tanpa ini setengah detik pertama terlihat
-	-- seperti animasi yang macet, bukan seperti orang yang sedang menahan.
-	local tremor = math.sin(t * 46) * 0.012 * hold * (1 - fire)
-
-	return {
-		RightShoulder = j((-1.3 - 0.08 * brace - 0.8 * fire + tremor) * SWING_SIGN, 0, 0.14),
-		RightElbow = j((0.52 + 0.14 * brace + 0.55 * fire) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-1.2 - 0.1 * brace - 0.6 * fire) * SWING_SIGN, 0, -0.34),
-		LeftElbow = j((0.82 + 0.16 * brace + 0.45 * fire) * SWING_SIGN, 0, 0),
-		-- Condong ke DEPAN saat menahan, terlempar ke BELAKANG saat lepas.
-		-- Pembalikan arah itu yang membawa seluruh tenaganya.
-		Waist = j(0.16 * brace - 0.46 * fire, 0, 0),
-		Neck = j(-0.14 * brace + 0.3 * fire, 0, 0),
-		Root = j(0, 0, 0, -0.1 * brace - 0.16 * fire),
-	}
+	local tremor = math.sin(t * 46) * 0.02 * hold * (1 - fire)
+	-- Condong ke depan saat menahan (-), terlempar ke belakang saat lepas (+).
+	local pose = aim(
+		1.4 - 0.1 * brace + 0.55 * fire,
+		0.2 + 0.1 * brace + 0.4 * fire,
+		-0.22 * brace + 0.4 * fire,
+		0.75 * fire + tremor,
+		-0.14,
+		0.52
+	)
+	pose.Root = j(0, 0, 0, -0.1 * brace)
+	return pose
 end
 
--- Menyapu kerucut di depan sambil menembak. Dulu Broadcast memutar
--- `arc_heavy` -- ayunan palu 180 derajat dengan seluruh badan berputar --
--- padahal kemampuannya "sekali tembak ke semua musuh di depanmu". Pemain
--- memegang senapan lalu mengayunkannya seperti pemukul kasti sementara
--- moncongnya mengeluarkan kilatan.
---
--- Yang membedakannya dari ayunan: badan TIDAK berputar, yang berputar
--- lengannya, dan senjatanya tetap mendatar setinggi dada sepanjang sapuan.
 local function shootSweepPose(t: number): Pose
-	-- Dari kiri ke kanan, dengan tahanan singkat di tengah supaya sapuannya
-	-- terbaca sebagai membidik berurutan, bukan sebagai mengibas.
 	local raise = seg(t, 0, 0.18)
-	local sweep = easeOut(seg(t, 0.18, 0.78))
-	local drop = seg(t, 0.82, 1)
-	local hold = raise * (1 - drop)
+	local sweep = seg(t, 0.18, 0.78)
+	local hold = raise * (1 - seg(t, 0.82, 1))
 	-- -1 di kiri, +1 di kanan.
 	local pan = (sweep * 2 - 1) * hold
-	local recoil = math.sin(t * 58) * 0.03 * seg(t, 0.18, 0.78) * (1 - drop)
-
-	return {
-		RightShoulder = j(
-			(-1.25 - 0.05 * hold + recoil) * SWING_SIGN,
-			-0.55 * pan,
-			0.2 - 0.25 * pan
-		),
-		RightElbow = j((0.55 + 0.2 * hold) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-1.15 - 0.05 * hold) * SWING_SIGN, -0.4 * pan, -0.36 - 0.2 * pan),
-		LeftElbow = j((0.85 + 0.15 * hold) * SWING_SIGN, 0, 0),
-		-- Pinggang ikut sedikit saja, dan kepala mengikuti arah bidik: itu
-		-- yang membuat sapuannya terlihat disengaja.
-		Waist = j(-0.08 * hold, -0.22 * pan, 0),
-		Neck = j(0.1 * hold, -0.3 * pan, 0),
-	}
+	local shake = math.sin(t * 58) * 0.06 * seg(t, 0.18, 0.3) * hold
+	local pose = aim(1.4, 0.2, 0, shake, -0.12, 0.5)
+	-- Yang menyapu PINGGANG. Memutar bahu pada sumbu Y cuma memuntir lengan
+	-- di porosnya sendiri, arah bidiknya tidak berubah.
+	pose.Waist = j(0, -0.9 * pan, 0)
+	pose.Neck = j(0, -0.2 * pan, 0)
+	return pose
 end
 
--- Berputar penuh sambil menembak ke segala arah. Dulu Rainbow Table memutar
--- `spin`, ayunan memutar jarak dekat. Putarannya sendiri tidak salah --
--- kemampuannya memang mengenai SETIAP musuh di sekeliling -- yang salah
--- lengannya: di `spin` senjatanya diayunkan seperti pentungan, di sini dia
--- harus terentang mendatar dan tetap membidik ke luar sepanjang putaran.
 local function shootAroundPose(t: number): Pose
 	local ready = seg(t, 0, 0.2)
 	local turn = easeOut(seg(t, 0.2, 0.85))
-	local settle = seg(t, 0.85, 1)
-	local hold = ready * (1 - settle)
-	-- Satu putaran penuh: 2*pi, jadi dia berakhir menghadap arah semula.
-	local spin = turn * math.pi * 2
-	local recoil = math.sin(t * 72) * 0.035 * turn * (1 - settle)
-
-	return {
-		Root = j(0, spin * SWING_SIGN, 0, -0.12 * hold),
-		-- Lengan terentang ke samping-depan, nyaris lurus, dan diam di sana.
-		-- Yang bergerak cuma badannya.
-		RightShoulder = j((-1.35 - 0.1 * hold + recoil) * SWING_SIGN, 0, 0.5 + 0.35 * hold),
-		RightElbow = j((0.3 + 0.1 * hold) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-0.6 * hold) * SWING_SIGN, 0, -0.5 - 0.3 * hold),
-		LeftElbow = j((0.7 + 0.3 * hold) * SWING_SIGN, 0, 0),
-		Waist = j(-0.06 * hold, 0, 0),
-		Neck = j(0.08 * hold, 0, 0),
-	}
+	local hold = ready * (1 - seg(t, 0.85, 1))
+	local shake = math.sin(t * 72) * 0.07 * turn * hold
+	local pose = aim(1.45, 0.12, 0, shake, 0.15 * hold, -0.6 * hold)
+	pose.Root = j(0, turn * math.pi * 2 * SWING_SIGN, 0, -0.1 * hold)
+	return pose
 end
 
+-- Pelontar: mendorong pemainnya ke BELAKANG, tanpa tarikan lemparan.
 local function launchBase(t: number, power: number): Pose
-	-- Moncong diangkat lebih dulu (lontaran memang melengkung), baru
-	-- tendangannya datang.
-	-- `aim` naik lalu LURUH lagi di sepertiga terakhir. Tanpa peluruhan itu
-	-- dia bertahan di 1 sampai t=1, dan badan pemain berakhir 0.1 stud lebih
-	-- rendah daripada saat dia mulai -- selisih yang dibayar dengan sentakan
-	-- satu frame begitu klipnya habis.
-	local aim = seg(t, 0, 0.3) * (1 - seg(t, 0.7, 1))
+	local raise = seg(t, 0, 0.3) * (1 - seg(t, 0.7, 1))
 	local fire = if t < 0.38 then seg(t, 0.3, 0.38) else 1 - seg(t, 0.38, 1)
-	local hold = seg(t, 0.3, 0.55) * (1 - seg(t, 0.72, 1))
-
-	return {
-		-- Negatif = lengan naik. Membidik ke atas 0.35 radian, lalu tendangan
-		-- menambah lagi sebanyak `power`.
-		RightShoulder = j((-1.05 - 0.35 * aim - 0.45 * power * fire) * SWING_SIGN, 0, 0.22),
-		RightElbow = j((0.62 + 0.2 * aim + 0.3 * power * fire) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-1.0 - 0.3 * aim - 0.3 * power * fire) * SWING_SIGN, 0, -0.4),
-		LeftElbow = j((0.9 + 0.25 * aim) * SWING_SIGN, 0, 0),
-		-- Badan mundur, bukan maju. Inilah satu-satunya gerakan serangan di
-		-- game ini yang mendorong pemainnya ke BELAKANG.
-		Waist = j(-0.1 * aim - 0.34 * power * fire + 0.06 * hold, 0, 0),
-		Neck = j(0.12 * aim + 0.2 * power * fire, 0, 0),
-		Root = j(0, 0, 0, -0.1 * aim - 0.18 * power * fire),
-	}
+	local pose = aim(
+		1.15 + 0.15 * raise + 0.45 * power * fire,
+		0.45 + 0.35 * power * fire,
+		0.34 * power * fire,
+		0.3 * raise + 0.5 * power * fire,
+		-0.1,
+		0.5
+	)
+	pose.Root = j(0, 0, 0, -0.1 * raise - 0.18 * power * fire)
+	return pose
 end
 
 local function launchPose(t: number): Pose
@@ -1017,68 +980,144 @@ local function launchHeavyPose(t: number): Pose
 	return launchBase(t, 1.25)
 end
 
--- Memasang sesuatu di tanah. Ini juga gerakan yang sebelumnya tidak ada:
--- Pasang Honeypot, Command and Control, dan Sandbox semuanya memutar lemparan,
--- padahal ketiganya MENARUH benda yang tinggal di tempat.
---
--- Perbedaan yang membawa seluruh maknanya cuma satu, dan dia bukan di tangan:
--- pemainnya JONGKOK. Tangan yang turun sambil badan tetap tegak terbaca
--- sebagai menjatuhkan sesuatu; badan yang ikut turun terbaca sebagai menaruh.
+-- Memasang perangkat: JONGKOK. Kakinya ikut ditekuk; menurunkan `Root` saja
+-- menenggelamkan telapak kaki ke lantai.
 local function deployPose(t: number): Pose
-	local down = seg(t, 0, 0.35)
-	local place = seg(t, 0.35, 0.55)
-	local up = seg(t, 0.62, 1)
-	local low = (down - up)
+	local low = seg(t, 0, 0.35) - seg(t, 0.62, 1)
+	local pose = aim(0.3 + 0.65 * low, 0.25, -0.55 * low, -0.3 * low, -0.1, 0.35)
+	pose.Root = j(0, 0, 0, -0.75 * low)
+	for _, side in { "Left", "Right" } do
+		pose[side .. "Hip"] = j(0.82 * low * SWING_SIGN, 0, 0)
+		pose[side .. "Knee"] = j(-1.64 * low * SWING_SIGN, 0, 0)
+		pose[side .. "Ankle"] = j(0.82 * low * SWING_SIGN, 0, 0)
+	end
+	return pose
+end
 
+-- Pukulan wrench: dari atas ke bawah, BADAN TIDAK IKUT. Hanya lengan kanan,
+-- jadi sendi lain sengaja tidak disebut sama sekali.
+local function strikePose(t: number): Pose
+	local lift = seg(t, 0, 0.4)
+	local hit = seg(t, 0.4, 0.62)
+	local back = seg(t, 0.72, 1)
+	local slam = hit * hit
+	local shoulder = 2.7 * lift - 2.0 * slam - 0.7 * back
+	local elbow = 1.2 * lift - 1.1 * slam
+	-- Arah kepala wrench: 0 ke depan, pi/2 ke atas.
+	local head = 1.9 * lift - 2.6 * slam + 0.7 * back
 	return {
-		-- Lengan turun ke depan-bawah, hampir lurus di titik menaruh.
-		RightShoulder = j((-0.95 + 0.75 * low + 0.2 * place) * SWING_SIGN, 0, 0.16 - 0.1 * low),
-		RightElbow = j((0.7 - 0.45 * low) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-0.9 + 0.5 * low) * SWING_SIGN, 0, -0.36),
-		LeftElbow = j((0.85 - 0.2 * low) * SWING_SIGN, 0, 0),
-		-- Membungkuk ke depan, lalu tegak lagi.
-		Waist = j(0.5 * low, 0, 0),
-		Neck = j(-0.3 * low, 0, 0),
-		-- Turun 0.75 stud: jongkok, bukan membungkuk saja.
-		Root = j(0, 0, 0, -0.75 * low),
+		RightShoulder = j(shoulder * SWING_SIGN, 0, 0.12),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j(head - (shoulder + elbow) * SWING_SIGN, 0, 0),
+	}
+end
+
+-- Debug Rod: TUSUKAN. Siku ditarik, lalu lengan lurus ke depan dengan
+-- batangnya tetap mendatar sepanjang gerakan.
+local function thrustPose(t: number): Pose
+	local pull = seg(t, 0, 0.35)
+	local stab = seg(t, 0.35, 0.55)
+	local back = seg(t, 0.7, 1)
+	local shoulder = -0.6 * pull + 2.1 * stab - 1.5 * back
+	local elbow = 1.7 * pull - 1.6 * stab - 0.1 * back
+	local lean = (0.5 * pull - 1.1 * stab) * (1 - back)
+	return {
+		RightShoulder = j(shoulder * SWING_SIGN, 0, 0.1),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j(-(shoulder + elbow) * SWING_SIGN, 0, 0),
+		Waist = j(-0.25 * stab * (1 - back), -0.5 * lean * SWING_SIGN, 0),
+	}
+end
+
+-- Hotfix Hammer: dua tangan, naik ke atas kepala lalu jatuh ke depan.
+local function chopPose(t: number): Pose
+	local lift = seg(t, 0, 0.45)
+	local hit = seg(t, 0.45, 0.66)
+	local back = seg(t, 0.76, 1)
+	local slam = hit * hit
+	local shoulder = 2.6 * lift - 1.9 * slam - 0.7 * back
+	local elbow = 0.7 * lift - 0.6 * slam - 0.1 * back
+	local head = 1.8 * lift - 2.2 * slam + 0.4 * back
+	return {
+		Root = j(0, 0, 0, -0.35 * slam * (1 - back)),
+		RightShoulder = j(shoulder * SWING_SIGN, 0, -0.1),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j(head - (shoulder + elbow) * SWING_SIGN, 0, 0),
+		LeftShoulder = j(shoulder * SWING_SIGN, 0, 0.4),
+		LeftElbow = j(elbow * SWING_SIGN, 0, 0),
+		Waist = j(0.2 * lift * (1 - hit) - 0.45 * slam * (1 - back), 0, 0),
+	}
+end
+
+-- Firewall Shield: perisai ditarik rapat lalu dibenturkan ke depan bersama
+-- badan.
+local function bashPose(t: number): Pose
+	local pull = seg(t, 0, 0.35)
+	local hit = seg(t, 0.35, 0.55)
+	local back = seg(t, 0.68, 1)
+	local shoulder = 0.3 * pull + 1.1 * hit - 1.4 * back
+	local elbow = 1.5 * pull - 1.2 * hit - 0.3 * back
+	local drive = hit * (1 - back)
+	return {
+		Root = j(0, 0, 0, -0.2 * drive),
+		RightShoulder = j(shoulder * SWING_SIGN, 0, -0.1),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j(-(shoulder + elbow) * SWING_SIGN, 0, 0),
+		LeftShoulder = j(0.6 * pull * (1 - back) * SWING_SIGN, 0, 0.2),
+		LeftElbow = j(1.2 * pull * (1 - back) * SWING_SIGN, 0, 0),
+		Waist = j(-0.4 * drive, 0.35 * (hit - pull) * (1 - back) * SWING_SIGN, 0),
+	}
+end
+
+-- Tiga gerakan tahan. `t` = posisi di dalam satu putaran; ujung dan pangkalnya
+-- harus sama supaya pengulangannya tidak tersentak.
+local function holdShootPose(t: number): Pose
+	local kick = recoil(t, 0.3)
+	local pose =
+		aim(1.3 + 0.14 * kick, 0.22 + 0.14 * kick, -0.08 + 0.05 * kick, 0.2 * kick, -0.12, 0.5)
+	return pose
+end
+
+local function holdLaunchPose(t: number): Pose
+	local kick = recoil(t, 0.25)
+	local pose =
+		aim(1.2 + 0.35 * kick, 0.45 + 0.25 * kick, 0.16 * kick, 0.25 + 0.4 * kick, -0.1, 0.5)
+	pose.Root = j(0, 0, 0, -0.1 * kick)
+	return pose
+end
+
+local function holdSpinPose(t: number): Pose
+	return {
+		Root = j(0, t * math.pi * 2 * SWING_SIGN, 0, -0.1),
+		RightShoulder = j(0.25 * SWING_SIGN, 0, 1.35),
+		RightElbow = j(0.15 * SWING_SIGN, 0, 0),
+		LeftShoulder = j(0.25 * SWING_SIGN, 0, -1.2),
+		LeftElbow = j(0.2 * SWING_SIGN, 0, 0),
+		Waist = j(-0.12, 0, 0.18 * SWING_SIGN),
+		Neck = j(0.1, 0, 0),
 	}
 end
 
 local function throwPose(t: number): Pose
-	local wind = seg(t, 0, 0.3)
-	local whip = seg(t, 0.3, 0.42)
-	local follow = seg(t, 0.42, 0.72)
-	local settle = seg(t, 0.72, 1)
+	-- Tarik ke atas kepala, lecutkan sampai lengan lurus ke depan, turunkan.
+	local wind = seg(t, 0, 0.34)
+	local whip = seg(t, 0.34, 0.54)
+	local settle = seg(t, 0.66, 1)
 
-	local coil = wind * (1 - whip)
-	-- `snap` memudar begitu `follow` jalan. Tanpa itu dia bertahan di 1
-	-- sampai akhir klip, dan lengannya membeku di titik lepas.
-	local snap = whip * whip * (1 - follow)
-	local past = follow * (1 - settle)
-
-	-- Pinggul mendahului dada: puncak `coil` pinggul terjadi lebih awal, dan
-	-- itu ditulis sebagai bobot yang berbeda, bukan sebagai fase terpisah.
-	local hipTurn = (0.45 * coil - 0.5 * snap - 0.35 * past) * SWING_SIGN
-	local chestTurn = (0.62 * coil - 0.7 * snap - 0.55 * past) * SWING_SIGN
+	local shoulder = 2.8 * wind - 1.5 * whip - 1.3 * settle
+	local elbow = 1.5 * wind - 1.4 * whip - 0.1 * settle
+	local head = 2.2 * wind - 2.1 * whip - 0.1 * settle
+	local chest = (-0.6 * wind + 1.1 * whip) * (1 - settle)
 
 	return {
-		Root = j(0, hipTurn, 0, -0.25 * coil),
-		-- Lengan ditarik jauh ke belakang-atas, lalu melesat ke depan dan
-		-- menyeberang ke sisi kiri badan.
-		RightShoulder = j(
-			(-2.5 * coil + 1.9 * snap + 1.2 * past) * SWING_SIGN,
-			0,
-			0.3 + 0.45 * coil - 0.55 * past
-		),
-		RightElbow = j((1.9 * coil + 0.15 - 0.8 * snap) * SWING_SIGN, 0, 0),
-		LeftShoulder = j(
-			(-0.9 * coil - 0.2 * snap + 0.4 * past) * SWING_SIGN,
-			0,
-			-0.3 - 0.3 * coil
-		),
-		LeftElbow = j((0.8 + 0.5 * coil) * SWING_SIGN, 0, 0),
-		Waist = j(-0.1 * coil + 0.3 * snap + 0.2 * past, chestTurn, 0),
-		Neck = j(-0.12 * coil + 0.15 * snap, -0.25 * chestTurn, 0),
+		Root = j(0, 0.4 * chest * SWING_SIGN, 0, -0.2 * wind * (1 - settle)),
+		RightShoulder = j(shoulder * SWING_SIGN, 0, 0.25 * wind * (1 - settle)),
+		RightElbow = j(elbow * SWING_SIGN, 0, 0),
+		RightWrist = j(head - (shoulder + elbow) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((1.4 * wind - 1.6 * whip + 0.2 * settle) * SWING_SIGN, 0, -0.3),
+		LeftElbow = j((0.3 + 0.5 * whip * (1 - settle)) * SWING_SIGN, 0, 0),
+		Waist = j((0.2 * wind - 0.55 * whip) * (1 - settle), 0.6 * chest * SWING_SIGN, 0),
+		Neck = j(0, -0.3 * chest * SWING_SIGN, 0),
 	}
 end
 
@@ -1098,7 +1137,7 @@ local function supportPose(t: number): Pose
 
 	return {
 		Root = j(0, 0, 0, 0.12 * up),
-		RightShoulder = j((-2.75 * up + pulse) * SWING_SIGN, 0, 0.22),
+		RightShoulder = j((2.75 * up + pulse) * SWING_SIGN, 0, 0.22),
 		RightElbow = j((0.35 * up + 0.12) * SWING_SIGN, 0, 0),
 		LeftShoulder = j((-0.8 * up) * SWING_SIGN, 0, -0.35 - 0.2 * up),
 		LeftElbow = j((0.6 + 0.4 * up) * SWING_SIGN, 0, 0),
@@ -1109,21 +1148,8 @@ local function supportPose(t: number): Pose
 end
 
 local function shootPose(t: number): Pose
-	-- Hentakan naik cepat lalu turun pelan: itu bentuk recoil. Dibalik,
-	-- naik pelan turun cepat, gerakannya terbaca sebagai mengangkat senjata,
-	-- bukan sebagai senjata yang menendang.
-	local kick = if t < 0.25 then t / 0.25 else 1 - (t - 0.25) / 0.75
-
-	return {
-		-- Kedua lengan terangkat ke depan membidik, dan tetap begitu sepanjang
-		-- gerakan; yang berubah cuma hentakannya.
-		RightShoulder = j((-1.25 - 0.3 * kick) * SWING_SIGN, 0, 0.18),
-		RightElbow = j((0.55 + 0.25 * kick) * SWING_SIGN, 0, 0),
-		LeftShoulder = j((-1.15 - 0.2 * kick) * SWING_SIGN, 0, -0.42),
-		LeftElbow = j((0.85 + 0.2 * kick) * SWING_SIGN, 0, 0),
-		Waist = j(-0.08 - 0.12 * kick, 0, 0),
-		Neck = j(0.1 + 0.08 * kick, 0, 0),
-	}
+	local kick = recoil(t, 0.25)
+	return aim(1.35 + 0.22 * kick, 0.2 + 0.2 * kick, 0.1 * kick, 0.32 * kick, -0.12, 0.5)
 end
 
 local MOVE_POSES: { [string]: (number) -> Pose } = {
@@ -1147,6 +1173,13 @@ local MOVE_POSES: { [string]: (number) -> Pose } = {
 	launch = launchPose,
 	launch_heavy = launchHeavyPose,
 	deploy = deployPose,
+	strike = strikePose,
+	chop = chopPose,
+	thrust = thrustPose,
+	bash = bashPose,
+	hold_shoot = holdShootPose,
+	hold_launch = holdLaunchPose,
+	hold_spin = holdSpinPose,
 }
 
 -- `t` dijepit di sini, sama seperti `amp` di `solve`: pemanggil yang salah
@@ -1249,7 +1282,7 @@ end
 -- pemanggil tidak perlu membungkusnya. `amp` dijepit di sini, bukan di
 -- pemanggil, supaya kecepatan yang aneh (karakter terlempar ledakan) tidak
 -- pernah bisa menghasilkan sudut sendi di luar rancangan.
-function Poses.solve(state: string, phase: number, amp: number, swing: number?): Pose
+local function solveState(state: string, phase: number, amp: number, swing: number?): Pose
 	local clamped = math.clamp(amp, 0, 1)
 	-- Sudut ayun bawaan dipakai kalau pemanggil tidak menghitungnya sendiri
 	-- lewat `Poses.gait`. Dipertahankan supaya pose bisa dilihat pada satu
@@ -1268,6 +1301,35 @@ function Poses.solve(state: string, phase: number, amp: number, swing: number?):
 		return fall()
 	end
 	return idle(phase)
+end
+
+function Poses.solve(state: string, phase: number, amp: number, swing: number?): Pose
+	local pose = solveState(state, phase, amp, swing)
+	-- Pergelangan hanya dipakai gerakan serangan. Tanpa nilai nol di sini dia
+	-- tertinggal menekuk sesudah serangannya selesai.
+	pose.RightWrist = pose.RightWrist or j(0, 0, 0)
+	return pose
+end
+
+-- Peredam menuju sasaran. Di sini, bukan di controller, supaya pratinjau di
+-- browser memutar persis yang terlihat di game.
+--
+-- Serangan dikejar jauh lebih cepat: pada 14, hentakan 0.1 detik hanya sempat
+-- menempuh sebagian jalan dan yang terlihat nyaris tidak bergerak.
+Poses.BLEND_RATE = 14
+Poses.ATTACK_BLEND_RATE = 40
+
+function Poses.blend(joint: string, now: JointPose, goal: JointPose, dt: number, rate: number)
+	local alpha = 1 - math.exp(-dt * rate)
+	for index = 1, 6 do
+		local delta = goal[index] - now[index]
+		-- Putaran penuh berakhir di 2*pi, sudut yang sama dengan 0. Tanpa
+		-- jalan terpendek badannya memutar balik satu lingkaran sesudahnya.
+		if joint == "Root" and index == 2 then
+			delta = (delta + math.pi) % (math.pi * 2) - math.pi
+		end
+		now[index] += delta * alpha
+	end
 end
 
 -- Dipakai test. Dua hal yang dijaga, dan dua-duanya pernah jadi bug nyata saat

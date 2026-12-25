@@ -74,7 +74,12 @@ table.insert(cases, {
 			for _, slot in Abilities.SLOTS do
 				local ability = Abilities.get(weaponId, slot)
 				assert(ability ~= nil, string.format("%s tidak punya slot %s", weaponId, slot))
-				local move = Poses.moveFor((ability :: any).kind, slot, weaponId)
+				local move = Poses.moveFor(
+					(ability :: any).kind,
+					slot,
+					weaponId,
+					(ability :: any).tickSeconds ~= nil
+				)
 				assert(
 					Poses.ATTACK_DURATION[move] ~= nil,
 					string.format("%s/%s jatuh ke gerakan tak dikenal '%s'", weaponId, slot, move)
@@ -99,8 +104,8 @@ table.insert(cases, {
 		for _, weaponId in shippedWeapons() do
 			local light = Abilities.get(weaponId, "light") :: any
 			local heavy = Abilities.get(weaponId, "heavy") :: any
-			local moveLight = Poses.moveFor(light.kind, "light", weaponId)
-			local moveHeavy = Poses.moveFor(heavy.kind, "heavy", weaponId)
+			local moveLight = Poses.moveFor(light.kind, "light", weaponId, light.tickSeconds ~= nil)
+			local moveHeavy = Poses.moveFor(heavy.kind, "heavy", weaponId, heavy.tickSeconds ~= nil)
 			assert(
 				moveLight ~= moveHeavy,
 				string.format("%s memutar '%s' di kedua slot", weaponId, moveLight)
@@ -127,11 +132,15 @@ table.insert(cases, {
 			leap = true,
 			spin = true,
 			push = true,
+			strike = true,
+			chop = true,
+			thrust = true,
+			bash = true,
 		}
 		for weaponId in Poses.FIREARMS do
 			for _, slot in Abilities.SLOTS do
 				local ability = Abilities.get(weaponId, slot) :: any
-				local move = Poses.moveFor(ability.kind, slot, weaponId)
+				local move = Poses.moveFor(ability.kind, slot, weaponId, ability.tickSeconds ~= nil)
 				assert(
 					not MELEE[move],
 					string.format("%s/%s memutar gerakan melee '%s'", weaponId, slot, move)
@@ -177,6 +186,45 @@ table.insert(cases, {
 -- test di berkas ini yang menguji ARTI gerakannya, bukan strukturnya, dan dia
 -- ada karena kesalahannya pernah terjadi: keempat pelontar memakai `throw`
 -- sampai 20 Desember 2026.
+-- Ini yang lolos ke game: lengan ke belakang, moncong ke lantai, semua test
+-- hijau. Arah laras = jumlah sudut X dari pinggang sampai pergelangan.
+table.insert(cases, {
+	name = "moncong senjata api menunjuk ke depan dan lengannya di depan",
+	run = function()
+		for _, move in Poses.MOVES do
+			if not (move:find("shoot") or move:find("launch")) then
+				continue
+			end
+			for step = 0, 40 do
+				local pose = Poses.attack(move, step / 40)
+				local shoulder = pose.RightShoulder[1]
+				local lift = pose.Waist[1] + shoulder + pose.RightElbow[1] + pose.RightWrist[1]
+				assert(shoulder > 0.9, string.format("'%s' lengannya tidak ke depan", move))
+				assert(
+					lift > -0.2 and lift < 1.1,
+					string.format("'%s' moncongnya %.2f rad dari datar", move, lift)
+				)
+			end
+		end
+	end,
+})
+
+table.insert(cases, {
+	name = "gerakan tahan tersambung mulus saat diulang",
+	run = function()
+		for _, move in { "hold_shoot", "hold_launch", "hold_spin" } do
+			local first, last = Poses.attack(move, 0), Poses.attack(move, 1)
+			for name, value in first do
+				for index = 1, 6 do
+					local gap = (last[name][index] - value[index] + math.pi) % (math.pi * 2)
+						- math.pi
+					assert(math.abs(gap) < 0.01, string.format("'%s' tersentak di %s", move, name))
+				end
+			end
+		end
+	end,
+})
+
 table.insert(cases, {
 	name = "pelontar menembak, bukan melempar dengan tangan",
 	run = function()
@@ -184,9 +232,10 @@ table.insert(cases, {
 			for _, slot in Abilities.SLOTS do
 				local ability = Abilities.get(weaponId, slot) :: any
 				if ability.kind == "lob" then
-					local move = Poses.moveFor(ability.kind, slot, weaponId)
+					local move =
+						Poses.moveFor(ability.kind, slot, weaponId, ability.tickSeconds ~= nil)
 					assert(
-						move == "launch" or move == "launch_heavy",
+						move == "launch" or move == "launch_heavy" or move == "hold_launch",
 						string.format("%s/%s memutar '%s'", weaponId, slot, move)
 					)
 				end
@@ -206,7 +255,7 @@ table.insert(cases, {
 		for _, weaponId in shippedWeapons() do
 			for _, slot in Abilities.SLOTS do
 				local ability = Abilities.get(weaponId, slot) :: any
-				local move = Poses.moveFor(ability.kind, slot, weaponId)
+				local move = Poses.moveFor(ability.kind, slot, weaponId, ability.tickSeconds ~= nil)
 				local seconds = Poses.attackDuration(move)
 				assert(
 					seconds <= ability.cooldown,

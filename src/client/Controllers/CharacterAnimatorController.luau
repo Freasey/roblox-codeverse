@@ -46,7 +46,7 @@ local started = false
 -- Seberapa cepat pose yang terlihat mengejar pose sasaran. Dipakai sebagai
 -- `1 - exp(-dt * RATE)` supaya hasilnya tidak bergantung frame rate: pemain
 -- 30 fps dan pemain 144 fps melihat peralihan yang sama cepatnya.
-local BLEND_RATE = 14
+local BLEND_RATE = Poses.BLEND_RATE
 
 -- Di bawah kecepatan ini karakter dianggap diam. Tidak nol, karena Humanoid
 -- yang berdiri di lantai tetap punya kecepatan sisa yang kecil dan karakternya
@@ -79,6 +79,8 @@ type Entry = {
 	-- menyerang; dimulai dari 0 setiap kali atribut `AttackSeq` berubah.
 	attackT: number,
 	attackKind: string,
+	-- Sisa waktu gerakan tahan; 0 untuk serangan sekali jalan.
+	holdLeft: number,
 	-- Kemajuan gerakan mendarat, 0..1, dan sekeras apa pendaratannya.
 	landT: number,
 	landStrength: number,
@@ -174,6 +176,7 @@ local function track(character: Model)
 		complete = false,
 		attackT = 1,
 		attackKind = "melee",
+		holdLeft = 0,
 		landT = 1,
 		landStrength = 0,
 		wasGrounded = true,
@@ -202,6 +205,8 @@ local function track(character: Model)
 	-- karena pemain bisa berganti senjata tanpa respawn.
 	character:GetAttributeChangedSignal("AttackSeq"):Connect(function()
 		entry.attackT = 0
+		local hold = character:GetAttribute("AttackHold")
+		entry.holdLeft = if type(hold) == "number" then hold else 0
 		-- `AttackMove` ditulis server bersama `AttackSeq`, dan dia yang
 		-- menentukan gerakan: satu nama per kemampuan, bukan satu per jenis
 		-- senjata. `WeaponKind` masih jadi cadangan untuk karakter yang sudah
@@ -409,11 +414,18 @@ local function update(entry: Entry, dt: number)
 	-- pada sendi yang dipakainya. `Poses.attack` mengembalikan tabel parsial,
 	-- jadi kaki tetap melangkah sementara lengan mengayun, pemain bisa
 	-- menembak sambil berlari tanpa larinya terputus.
+	local attacking: { [string]: boolean } = {}
 	if entry.attackT < 1 then
 		entry.attackT += dt / Poses.attackDuration(entry.attackKind)
+		if entry.holdLeft > 0 then
+			-- Gerakan tahan diulang sampai kemampuannya habis.
+			entry.holdLeft -= dt
+			entry.attackT = if entry.holdLeft > 0 then entry.attackT % 1 else 1
+		end
 		local overlay = Poses.attack(entry.attackKind, entry.attackT)
 		for name, value in overlay do
 			target[name] = value
+			attacking[name] = true
 		end
 	end
 
@@ -453,17 +465,14 @@ local function update(entry: Entry, dt: number)
 		target.Waist = waist
 	end
 
-	local alpha = 1 - math.exp(-dt * BLEND_RATE)
-
 	for _, name in Poses.JOINTS do
 		local joint = entry.joints[name]
 		local base = entry.baseC0[name]
 		local goal = target[name]
 		local now = entry.current[name]
 		if joint and base and goal and now then
-			for index = 1, 6 do
-				now[index] += (goal[index] - now[index]) * alpha
-			end
+			local rate = if attacking[name] then Poses.ATTACK_BLEND_RATE else BLEND_RATE
+			Poses.blend(name, now, goal, dt, rate)
 			joint.C0 = base
 				* CFrame.new(now[4], now[5], now[6])
 				* CFrame.Angles(now[1], now[2], now[3])

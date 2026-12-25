@@ -27,6 +27,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Poses = require(ReplicatedStorage.Shared.Modules.Poses)
 local WeaponVisuals = require(ReplicatedStorage.Shared.Modules.WeaponVisuals)
 local Settings = require(ReplicatedStorage.Shared.Modules.Settings)
 local AudioPlayer = require(script.Parent.Parent.Common.AudioPlayer)
@@ -547,7 +548,27 @@ local function onAttackSeq(character: Model)
 	local mine = character == localPlayer.Character
 	local tint = accentOf(if type(weaponId) == "string" then weaponId else nil)
 
-	if move == "deploy" then
+	local hold = character:GetAttribute("AttackHold")
+	if type(hold) == "number" and hold > 0 and type(move) == "string" then
+		-- Gerakan tahan: satu efek per putaran, mengikuti tangan.
+		local cycle = Poses.attackDuration(move)
+		task.spawn(function()
+			for _ = 1, math.floor(hold / cycle) do
+				if hand.Parent == nil then
+					return
+				end
+				local at = hand.CFrame * CFrame.new(muzzle)
+				if move == "hold_launch" then
+					spawnLaunchBloom(at, 0.7, tint)
+				elseif move == "hold_spin" then
+					spawnSwingArc(at)
+				else
+					spawnMuzzleFlash(at, 0.65, tint)
+				end
+				task.wait(cycle)
+			end
+		end)
+	elseif move == "deploy" then
 		spawnDeployMark(origin, tint)
 		-- Tanpa guncangan: memasang sesuatu dengan hati-hati adalah satu-satunya
 		-- tindakan di game ini yang tidak menghentak.

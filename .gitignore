@@ -32,4 +32,5 @@ globalTypes.d.luau
 
 # ---- Hasil dump harness pratinjau senjata (regenerate: lune run tools/weapon-preview/dump_weapons) ----
 tools/weapon-preview/weapons.js
+tools/weapon-preview/moves.js
 tools/weapon-preview/weapons.json
