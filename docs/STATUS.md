@@ -1299,6 +1299,52 @@ Belum dilihat di Studio: yang berubah cuma nilai warna dan material, tapi tiga
 potongan yang tadinya Neon dengan transparansi sekarang Metal tanpa transparansi,
 dan bagaimana ketiganya terbaca di tangan belum pernah diperiksa.
 
+### 4.al Gerakan dan bentuk untuk dua belas senjata (2026-12-25)
+
+Kerjanya di sesi terpisah, dan hasilnya ada di tiga berkas. `WeaponVisuals.luau`
+sekarang memuat dua belas bentuk, jadi keenam bentuk evolusi Pistol dan Granat
+tidak lagi memakai model cadangan. `Poses.luau` memuat gerakannya, dan
+`FxController.luau` efek yang menyertainya.
+
+Yang paling berubah cara berpikirnya: `moveFor` sekarang menerima `weaponId` dan
+`held`, bukan cuma `kind` dan `slot`. Alasannya, `kind` di game ini menyatakan
+BENTUK SASARAN dan bukan gerakan. "arc" berarti kerucut di depan pemain, dan
+kerucut itu dihasilkan ayunan kalau yang dipegang wrench tapi sapuan tembakan
+kalau yang dipegang senapan. Tanpa `weaponId`, senapan akan diayunkan seperti
+palu. `held` memisahkan kemampuan yang berdetak beberapa detik, yang gerakannya
+harus berulang dan bukan sekali jalan.
+
+### 4.am Dua cacat waktu dan siaran di jalur efeknya (2026-12-25)
+
+Dua hal yang baru terlihat setelah desainnya tersambung ke CombatService.
+
+PERTAMA, efek tembakan besar meletus sebelum damage-nya mendarat. Bola isiannya
+memakai satu angka tetap 0.3 detik, dan itu kebetulan benar untuk Traceroute
+(windup 0.3) tapi salah untuk Zero-Day Magnum Payload (windup 0.5). Gejalanya
+tidak terbaca sebagai waktu yang meleset, melainkan sebagai tembakan yang
+"kadang tidak kena": pemain melihat kilatannya, musuhnya belum berkurang, dan
+yang dia simpulkan senjatanya yang meleset. Server sekarang mengirim
+`AttackWindup` apa adanya, seperti `AttackHold` dan `AttackMove` sebelumnya, dan
+client memakainya sebagai lama isian. Angka 0.3 tinggal jadi cadangan untuk
+karakter yang atributnya belum ter-replikasi, dan sengaja dipilih yang terkecil:
+kalau harus meleset, lebih baik kilatannya telat daripada mendahului, karena mata
+memaafkan akibat yang telat tapi tidak memaafkan akibat yang datang sebelum
+sebabnya.
+
+KEDUA, tembakan digambar dua kali. `runShot` menyiarkan `ProjectileFired` ke
+semua client, dan sejak gerakannya punya efeknya sendiri siaran itu jadi salinan
+kedua: client menggambar kilatan dan tracer dari nama gerakannya, lalu
+menggambar sekali lagi bola biru yang terbang dari siaran itu, dengan warna tetap
+yang tidak ikut aksen senjatanya. Siarannya dihapus. Yang dihemat bukan cuma satu
+benda per tembakan: serangan ringan Bruteforce Repeater ber-cooldown 0.11 detik,
+jadi satu pemain yang menahan tombolnya menyiarkan sembilan paket per detik ke
+SEMUA client, dan empat pemain bersamaan membuat tiga puluh enam. Lemparan tetap
+menyiarkan proyektilnya, karena granat yang terbang pelan memang harus bisa
+dikejar mata.
+
+Belum terbukti: dua-duanya lulus tes dan type check, tapi keduanya soal apa yang
+TERLIHAT, dan tidak satu pun bisa dinilai tanpa menjalankannya di Studio.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

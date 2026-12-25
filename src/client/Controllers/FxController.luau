@@ -410,11 +410,27 @@ end
 -- dan bola yang menggantung diam di udara sementara senjatanya sudah pindah
 -- terbaca sebagai benda yang ditinggalkan.
 --
--- Waktunya 0.3 dari 0.5 detik gerakan `shoot_charged`, jadi kilatannya jatuh
--- tepat saat badan pemainnya terlempar ke belakang.
+-- Lama isiannya datang dari server lewat atribut `AttackWindup`, bukan dari
+-- angka tetap di sini, karena DUA kemampuan memakai gerakan ini dengan windup
+-- yang berbeda: Traceroute 0.3 detik dan Payload 0.5 detik. Angka tetap berarti
+-- salah satunya selalu meleset, dan melesetnya ke arah yang paling buruk --
+-- kilatan yang mendahului damage terbaca sebagai tembakan yang tidak kena.
+--
+-- Nilai di bawah cuma cadangan untuk karakter yang atributnya belum sempat
+-- ter-replikasi, dan sengaja disamakan dengan windup terkecil di antara
+-- keduanya: kalau harus meleset, lebih baik kilatannya terlambat daripada
+-- mendahului, karena mata memaafkan akibat yang telat tapi tidak memaafkan
+-- akibat yang datang sebelum sebabnya.
 local CHARGE_SECONDS = 0.3
 
-local function spawnChargedShot(hand: BasePart, muzzle: Vector3, tint: Color3?, mine: boolean)
+local function spawnChargedShot(
+	hand: BasePart,
+	muzzle: Vector3,
+	tint: Color3?,
+	mine: boolean,
+	seconds: number?
+)
+	local charge = if seconds ~= nil and seconds > 0 then seconds else CHARGE_SECONDS
 	local orb = makeFx(
 		"ChargeOrb",
 		Vector3.new(0.3, 0.3, 0.3),
@@ -444,7 +460,7 @@ local function spawnChargedShot(hand: BasePart, muzzle: Vector3, tint: Color3?, 
 			return
 		end
 
-		local ratio = math.clamp(elapsed / CHARGE_SECONDS, 0, 1)
+		local ratio = math.clamp(elapsed / charge, 0, 1)
 		local origin = hand.CFrame * CFrame.new(muzzle)
 		orb.CFrame = origin
 		local size = 0.3 + 0.75 * ratio * ratio
@@ -595,7 +611,8 @@ local function onAttackSeq(character: Model)
 			CameraController.shake(0.08)
 		end
 	elseif move == "shoot_charged" then
-		spawnChargedShot(hand, muzzle, tint, mine)
+		local windup = character:GetAttribute("AttackWindup")
+		spawnChargedShot(hand, muzzle, tint, mine, if type(windup) == "number" then windup else nil)
 	elseif move == "shoot_heavy" then
 		spawnMuzzleFlash(origin, 1.7, tint)
 		spawnTracer(origin, 90, 0.26)

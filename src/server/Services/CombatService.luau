@@ -651,8 +651,22 @@ local function runShot(player: Player, ability: Abilities.Ability, direction: Ve
 			return false
 		end
 
+		-- Tidak ada titik moncong di sini, dan tidak ada `ProjectileFired`.
+		--
+		-- Tembakan dulu menyiarkan proyektil ke semua client, dan sejak
+		-- gerakannya punya efeknya sendiri siaran itu jadi salinan kedua:
+		-- client menggambar kilatan moncong dan tracer dari nama gerakannya,
+		-- lalu menggambar sekali lagi bola biru yang terbang dari siaran ini.
+		-- Warnanya pun tidak ikut aksen senjatanya, jadi salinan keduanya
+		-- justru yang melanggar tata bahasa warna.
+		--
+		-- Yang dihemat bukan cuma satu benda per tembakan. Serangan ringan
+		-- Bruteforce Repeater ber-cooldown 0.11 detik, jadi satu pemain yang
+		-- menahan tombolnya menyiarkan sembilan paket per detik ke SEMUA
+		-- client, dan empat pemain yang melakukannya bersamaan membuat tiga
+		-- puluh enam. Lemparan tetap menyiarkan proyektilnya, karena granat
+		-- yang terbang pelan memang harus bisa dikejar mata.
 		local aim = flatAim(direction, rootPart)
-		local origin = rootPart.Position + Vector3.new(0, 1, 0)
 		local ids = collectArc(
 			rootPart.Position,
 			aim,
@@ -676,16 +690,6 @@ local function runShot(player: Player, ability: Abilities.Ability, direction: Ve
 			EnemyService.damage(id, base * Abilities.falloffAt(ability, distance), player)
 		end
 		applyOnHit(ability, ids)
-
-		Remotes.Events.ProjectileFired:FireAllClients({
-			abilityId = ability.id,
-			origin = origin,
-			direction = aim,
-			distance = ability.range,
-			-- Jauh lebih cepat dari lemparan apa pun: ini tracer, bukan benda
-			-- yang bisa dikejar mata.
-			speed = 600,
-		})
 		return true
 	end
 
@@ -933,6 +937,22 @@ local function onUse(player: Player, rawSlot: unknown, rawDirection: unknown, ra
 			hold = (ability.windup or 0) + ability.channelSeconds
 		end
 		character:SetAttribute("AttackHold", hold)
+
+		-- Lama isian sebelum pukulannya mendarat, dikirim apa adanya ke client.
+		--
+		-- Tanpa ini, efek tembakan besar memakai satu angka tetap 0.3 detik,
+		-- dan itu kebetulan benar untuk Traceroute (windup 0.3) tapi salah
+		-- untuk Payload (windup 0.5): bola isiannya meletus dua persepuluh
+		-- detik SEBELUM damage-nya mendarat. Gejalanya tidak terbaca sebagai
+		-- waktu yang meleset, melainkan sebagai tembakan yang "kadang tidak
+		-- kena" -- pemain melihat kilatannya, musuhnya belum berkurang, dan
+		-- yang dia simpulkan senjatanya yang meleset.
+		--
+		-- Dikirim dari sini dan bukan dihitung client dari nama gerakannya,
+		-- dengan alasan yang sama seperti `AttackMove` di bawah: client yang
+		-- menyimpulkan sendiri butuh salinan tabel kemampuannya, dan salinan
+		-- kedua itu yang suatu hari akan tertinggal satu penyetelan.
+		character:SetAttribute("AttackWindup", ability.windup or 0)
 		character:SetAttribute("AttackMove", Poses.moveFor(ability.kind, slot, weaponId, hold > 0))
 
 		local sequence = character:GetAttribute("AttackSeq")
