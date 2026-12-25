@@ -35,7 +35,7 @@ def main() -> None:
         print()
     handler = functools.partial(NoCacheHandler, directory=ROOT)
     with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler) as httpd:
-        print(f"Harness pratinjau senjata: http://127.0.0.1:{PORT}/index.html")
+        print(f"Harness pratinjau senjata: http://127.0.0.1:{PORT}/gerakan.html")
         print("Ctrl+C untuk berhenti.")
         try:
             httpd.serve_forever()

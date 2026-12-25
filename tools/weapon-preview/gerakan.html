@@ -15,6 +15,7 @@
   #tags div { position:absolute; font-size:11px; white-space:nowrap; transform:translateX(-50%); }
 </style>
 <header>
+  <a href="bentuk.html" style="color:#00d4ff;margin-right:6px">Bentuk senjata</a>
   <select id="weapon"></select>
   <span id="slots"></span>
   <button id="cam">Kamera: samping</button>
@@ -114,7 +115,7 @@ function pose(rig, frame) {
 function effects(rig, w, skill, f) {
   const fx = rig.userData.fx; fx.clear();
   const mark = skill.marks[f], m = skill.move;
-  if (mark < 0) return;
+  if (mark < 0 && !skill.marks.slice(Math.max(0, f - 20), f).some(x => x >= 0)) return;
   const hand = rig.userData.hand;
   const muzzle = new THREE.Vector3(...w.muzzle).applyMatrix4(hand.matrixWorld);
   const q = hand.getWorldQuaternion(new THREE.Quaternion());
@@ -127,6 +128,30 @@ function effects(rig, w, skill, f) {
     l.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), dir); fx.add(l);
   };
   const early = mark < .45;
+  // Peluru terbang 36 stud/detik: jauh lebih lambat daripada di game, supaya
+  // terlihat mata. Dilepas tiap kali serangan mencapai titik tembaknya.
+  const at = { shoot:.2, shoot_heavy:.18, shoot_fast:.3, hold_shoot:.3, shoot_charged:.66,
+               launch:.38, launch_heavy:.38, hold_launch:.25 }[m];
+  if (at !== undefined) {
+    const lob = m.includes("launch");
+    for (let k = Math.max(1, f - 20); k <= f; k++) {
+      const was = skill.marks[k-1], is = skill.marks[k];
+      // Melewati titik tembak, atau putaran baru yang langsung melewatinya.
+      if (!(is >= at && (was < at || was > is))) continue;
+      pose(rig, skill.frames[k]);
+      const hnd = rig.userData.hand;
+      const from = new THREE.Vector3(...w.muzzle).applyMatrix4(hnd.matrixWorld);
+      const dir = new THREE.Vector3(0,0,-1).applyQuaternion(hnd.getWorldQuaternion(new THREE.Quaternion()));
+      const age = (f - k) / 60, speed = lob ? 22 : 36;
+      from.addScaledVector(dir, speed * age);
+      if (lob) from.y -= 18 * age * age;
+      const bolt = new THREE.Mesh(
+        lob ? new THREE.SphereGeometry(.4,14,10) : new THREE.BoxGeometry(.22,.22,1.1),
+        new THREE.MeshBasicMaterial({ color: lob ? 0xffa032 : 0xffe96b }));
+      bolt.position.copy(from); bolt.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), dir); fx.add(bolt);
+    }
+    pose(rig, skill.frames[f]);
+  }
   if (m === "shoot" && early) { ball(.45,0xffe296,.8); line(9,.1,0); }
   else if (m === "shoot_heavy" && early) { ball(.8,0xffe296,.8); line(12,.22,0); }
   else if ((m === "shoot_fast" || m === "hold_shoot") && early) { ball(.3,0xffe296,.8); line(7,.07,0); }
@@ -144,7 +169,7 @@ function effects(rig, w, skill, f) {
 const sel = document.getElementById("weapon");
 D.weapons.forEach((w,i) => sel.add(new Option(`${w.name} (${w.family})`, i)));
 const params = new URLSearchParams(location.hash.slice(1));
-let wi = Math.max(0, D.weapons.findIndex(w => w.id === params.get("w")));
+let wi = Math.max(0, D.weapons.findIndex(w => w.id === (params.get("w") || "weapon_ranged")));
 let slot = params.get("s") || "light";
 let cam = params.get("c") || "samping";
 const sheet = params.get("sheet");            // lembar kontak: satu slot, semua senjata

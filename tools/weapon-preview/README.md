@@ -21,7 +21,7 @@ lune run tools/weapon-preview/dump_weapons
 python tools/weapon-preview/serve.py
 ```
 
-Lalu buka <http://127.0.0.1:8777/index.html>.
+Lalu buka <http://127.0.0.1:8777/gerakan.html>.
 
 Server lokalnya bukan kemewahan: halaman yang dibuka langsung dari `file://`
 tidak boleh memuat berkas tetangganya, jadi `weapons.js` tidak akan terbaca.
@@ -56,7 +56,7 @@ seluruh alat ini.
 
 ## Gerakan yang dipakai game: `gerakan.html`
 
-Animasi di `index.html` adalah tebakan tulisan tangan dan **tidak** membaca
+Animasi di `bentuk.html` adalah tebakan tulisan tangan dan **tidak** membaca
 `Poses.luau`. Untuk menilai gerakan, pakai `gerakan.html`:
 
 ```powershell
@@ -68,7 +68,7 @@ bentuk boneka dan efek tembakannya yang dikira-kira. Jalankan ulang setiap
 `Poses.luau` berubah. `#strip=1&w=<id>&s=<slot>` memperlihatkan cuplikan
 berurutan, `#sheet=<slot>` semua senjata sekaligus.
 
-## Kontrol di `index.html`
+## Kontrol di `bentuk.html`
 
 | Tombol | Guna |
 | --- | --- |
