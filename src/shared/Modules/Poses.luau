@@ -475,6 +475,8 @@ Poses.MOVES = {
 	"shoot_heavy",
 	"shoot_fast",
 	"shoot_charged",
+	"shoot_sweep",
+	"shoot_around",
 	"launch",
 	"launch_heavy",
 	"deploy",
@@ -518,6 +520,13 @@ Poses.ATTACK_DURATION = {
 	-- adalah satu-satunya cara memberi tahu pemain lain bahwa yang keluar ini
 	-- bukan tembakan biasa.
 	shoot_charged = 0.5,
+	-- Menyapu kerucut di depan. Broadcast ber-cooldown 6 detik dan mengenai
+	-- enam musuh sekaligus, jadi 0.45 masih jauh di dalam jedanya.
+	shoot_sweep = 0.45,
+	-- Berputar penuh sambil menembak. Rainbow Table punya windup 0.2 dan
+	-- channel 0.25 detik; 0.6 menutupi keduanya, jadi putarannya tidak
+	-- berhenti sebelum peluru terakhirnya keluar.
+	shoot_around = 0.6,
 	launch = 0.34,
 	launch_heavy = 0.6,
 	deploy = 0.65,
@@ -550,6 +559,24 @@ Poses.ATTACK_DURATION = {
 --
 -- Jadi yang dikirim sekarang `weaponId` juga. Dia opsional: pemanggil lama
 -- yang tidak mengirimnya tetap mendapat gerakan yang sama seperti dulu.
+-- Kedelapan bentuk keluarga Pistol dan Granat. Diketik di sini dan bukan
+-- dibaca dari `Families` supaya modul ini tetap murni angka tanpa dependensi,
+-- dan supaya dia bisa dites dengan Lune tanpa memuat separuh game. Yang
+-- menjaga daftar ini tetap cocok sebuah test: kalau keluarga keempat
+-- ditambahkan dan lupa didaftarkan di sini, test itu yang gagal, bukan
+-- pemain yang melihat senapannya diayunkan seperti palu.
+local FIREARMS: { [string]: boolean } = {
+	weapon_ranged = true,
+	weapon_magnum = true,
+	weapon_repeater = true,
+	weapon_honeypot = true,
+	weapon_boss_a = true,
+	weapon_panic = true,
+	weapon_botnet = true,
+	weapon_sandbox = true,
+}
+Poses.FIREARMS = FIREARMS
+
 local LAUNCHERS: { [string]: boolean } = {
 	weapon_boss_a = true,
 	weapon_panic = true,
@@ -563,8 +590,23 @@ local SHOT_MOVES: { [string]: string } = {
 }
 
 function Poses.moveFor(kind: string, slot: string, weaponId: string?): string
+	local firearm = weaponId ~= nil and FIREARMS[weaponId]
+
 	if kind == "arc" then
+		-- `kind` di game ini menyatakan BENTUK SASARAN, bukan gerakan: "arc"
+		-- berarti kerucut di depan pemain. Di wrench kerucut itu memang
+		-- dihasilkan oleh ayunan, di senapan oleh sapuan tembakan.
+		if firearm then
+			return "shoot_sweep"
+		end
 		return if slot == "light" then "arc_light" else "arc_heavy"
+	elseif kind == "spin" then
+		-- Begitu juga "spin": sasarannya melingkari pemain. Yang berputar
+		-- tetap badannya, yang berbeda apa yang dilakukan lengannya.
+		if firearm then
+			return "shoot_around"
+		end
+		return "spin"
 	elseif kind == "bounce" then
 		return "throw"
 	elseif kind == "shot" then
@@ -591,7 +633,11 @@ function Poses.moveFor(kind: string, slot: string, weaponId: string?): string
 		if weaponId ~= nil and LAUNCHERS[weaponId] then
 			-- Kernel Panic selalu berat: itu seluruh identitasnya. Tiga
 			-- pelontar lain memakai lontaran berat cuma di slot kedua.
-			if weaponId == "weapon_panic" or slot == "heavy" then
+			-- Kernel Panic berat di slot kedua dan ketiga, tapi TIDAK di slot
+			-- pertama: "Trap" cuma lemparan pendek berledakan sedang, dan
+			-- memberinya gerakan terberat di game ini membuat serangan
+			-- teringannya terlihat lebih mahal daripada "Panic" sendiri.
+			if slot ~= "light" and (weaponId == "weapon_panic" or slot == "heavy") then
 				return "launch_heavy"
 			end
 			return "launch"
@@ -875,6 +921,68 @@ local function shootChargedPose(t: number): Pose
 	}
 end
 
+-- Menyapu kerucut di depan sambil menembak. Dulu Broadcast memutar
+-- `arc_heavy` -- ayunan palu 180 derajat dengan seluruh badan berputar --
+-- padahal kemampuannya "sekali tembak ke semua musuh di depanmu". Pemain
+-- memegang senapan lalu mengayunkannya seperti pemukul kasti sementara
+-- moncongnya mengeluarkan kilatan.
+--
+-- Yang membedakannya dari ayunan: badan TIDAK berputar, yang berputar
+-- lengannya, dan senjatanya tetap mendatar setinggi dada sepanjang sapuan.
+local function shootSweepPose(t: number): Pose
+	-- Dari kiri ke kanan, dengan tahanan singkat di tengah supaya sapuannya
+	-- terbaca sebagai membidik berurutan, bukan sebagai mengibas.
+	local raise = seg(t, 0, 0.18)
+	local sweep = easeOut(seg(t, 0.18, 0.78))
+	local drop = seg(t, 0.82, 1)
+	local hold = raise * (1 - drop)
+	-- -1 di kiri, +1 di kanan.
+	local pan = (sweep * 2 - 1) * hold
+	local recoil = math.sin(t * 58) * 0.03 * seg(t, 0.18, 0.78) * (1 - drop)
+
+	return {
+		RightShoulder = j(
+			(-1.25 - 0.05 * hold + recoil) * SWING_SIGN,
+			-0.55 * pan,
+			0.2 - 0.25 * pan
+		),
+		RightElbow = j((0.55 + 0.2 * hold) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((-1.15 - 0.05 * hold) * SWING_SIGN, -0.4 * pan, -0.36 - 0.2 * pan),
+		LeftElbow = j((0.85 + 0.15 * hold) * SWING_SIGN, 0, 0),
+		-- Pinggang ikut sedikit saja, dan kepala mengikuti arah bidik: itu
+		-- yang membuat sapuannya terlihat disengaja.
+		Waist = j(-0.08 * hold, -0.22 * pan, 0),
+		Neck = j(0.1 * hold, -0.3 * pan, 0),
+	}
+end
+
+-- Berputar penuh sambil menembak ke segala arah. Dulu Rainbow Table memutar
+-- `spin`, ayunan memutar jarak dekat. Putarannya sendiri tidak salah --
+-- kemampuannya memang mengenai SETIAP musuh di sekeliling -- yang salah
+-- lengannya: di `spin` senjatanya diayunkan seperti pentungan, di sini dia
+-- harus terentang mendatar dan tetap membidik ke luar sepanjang putaran.
+local function shootAroundPose(t: number): Pose
+	local ready = seg(t, 0, 0.2)
+	local turn = easeOut(seg(t, 0.2, 0.85))
+	local settle = seg(t, 0.85, 1)
+	local hold = ready * (1 - settle)
+	-- Satu putaran penuh: 2*pi, jadi dia berakhir menghadap arah semula.
+	local spin = turn * math.pi * 2
+	local recoil = math.sin(t * 72) * 0.035 * turn * (1 - settle)
+
+	return {
+		Root = j(0, spin * SWING_SIGN, 0, -0.12 * hold),
+		-- Lengan terentang ke samping-depan, nyaris lurus, dan diam di sana.
+		-- Yang bergerak cuma badannya.
+		RightShoulder = j((-1.35 - 0.1 * hold + recoil) * SWING_SIGN, 0, 0.5 + 0.35 * hold),
+		RightElbow = j((0.3 + 0.1 * hold) * SWING_SIGN, 0, 0),
+		LeftShoulder = j((-0.6 * hold) * SWING_SIGN, 0, -0.5 - 0.3 * hold),
+		LeftElbow = j((0.7 + 0.3 * hold) * SWING_SIGN, 0, 0),
+		Waist = j(-0.06 * hold, 0, 0),
+		Neck = j(0.08 * hold, 0, 0),
+	}
+end
+
 local function launchBase(t: number, power: number): Pose
 	-- Moncong diangkat lebih dulu (lontaran memang melengkung), baru
 	-- tendangannya datang.
@@ -1034,6 +1142,8 @@ local MOVE_POSES: { [string]: (number) -> Pose } = {
 	shoot_heavy = shootHeavyPose,
 	shoot_fast = shootFastPose,
 	shoot_charged = shootChargedPose,
+	shoot_sweep = shootSweepPose,
+	shoot_around = shootAroundPose,
 	launch = launchPose,
 	launch_heavy = launchHeavyPose,
 	deploy = deployPose,

@@ -465,6 +465,38 @@ local function spawnChargedShot(hand: BasePart, muzzle: Vector3, tint: Color3?, 
 	end)
 end
 
+-- Tembakan yang mengenai banyak musuh sekaligus menggambar satu garis per
+-- arah, bukan satu garis lurus. Dipakai dua kemampuan dengan bentuk sasaran
+-- yang berbeda, dan `spread` yang membedakannya: setengah kerucut untuk
+-- Broadcast, lingkaran penuh untuk Rainbow Table.
+--
+-- Jumlahnya sengaja lebih sedikit daripada jumlah sasaran maksimal (enam dan
+-- sepuluh). Satu garis per musuh terdengar benar tapi terlihat seperti kipas
+-- padat tanpa celah, dan yang hilang justru kesan arah.
+local function spawnFanTracers(
+	origin: CFrame,
+	count: number,
+	spread: number,
+	length: number,
+	tint: Color3?
+)
+	for index = 0, count - 1 do
+		-- count-1 di penyebut, jadi garis pertama dan terakhir jatuh tepat di
+		-- kedua tepi kerucut; untuk lingkaran penuh keduanya berimpit.
+		local ratio = if count > 1 then index / (count - 1) else 0.5
+		local yaw = (ratio - 0.5) * spread
+		local line = makeFx(
+			"FanTracer",
+			Vector3.new(0.12, 0.12, length),
+			origin * CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0, -length / 2),
+			tint or Color3.fromRGB(180, 235, 255)
+		)
+		line.Transparency = 0.3
+		Debris:AddItem(line, TRACER_LIFETIME + 0.06)
+		fadeOut(line, TRACER_LIFETIME + 0.04, 0.3)
+	end
+end
+
 local function spawnSwingArc(origin: CFrame)
 	-- Jarak dekat tidak punya peluru. Yang digambar busur tipis di depan
 	-- pemain: tiga potong pendek dengan sudut berbeda, memudar bersamaan.
@@ -524,6 +556,22 @@ local function onAttackSeq(character: Model)
 		spawnLaunchBloom(origin, power, tint)
 		if mine then
 			CameraController.shake(0.05 * power)
+		end
+	elseif move == "shoot_sweep" then
+		-- 2.6 radian = 149 derajat, sedikit lebih lebar daripada kerucut
+		-- sasarannya (arcCos 0.1, sekitar 84 derajat ke tiap sisi dihitung
+		-- dari garis bidik). Lebih sempit dari sasarannya akan membuat musuh
+		-- di tepi kerucut mati tanpa ada garis yang mengarah ke dia.
+		spawnMuzzleFlash(origin, 1.3, tint)
+		spawnFanTracers(origin, 5, 2.6, 45, tint)
+		if mine then
+			CameraController.shake(0.07)
+		end
+	elseif move == "shoot_around" then
+		spawnMuzzleFlash(origin, 1.2, tint)
+		spawnFanTracers(origin, 8, math.pi * 2, 40, tint)
+		if mine then
+			CameraController.shake(0.08)
 		end
 	elseif move == "shoot_charged" then
 		spawnChargedShot(hand, muzzle, tint, mine)

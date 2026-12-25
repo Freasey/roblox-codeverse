@@ -84,25 +84,90 @@ table.insert(cases, {
 	end,
 })
 
--- Gerakan yang sama untuk dua senjata yang terasa berbeda adalah kegagalan
--- yang tidak pernah muncul sebagai error: dua senjata jalan, dua-duanya
--- menembak, cuma pemainnya tidak bisa membedakan. Jadi ditulis sebagai test.
+-- Gerakan yang sama untuk dua slot yang terasa berbeda adalah kegagalan yang
+-- tidak pernah muncul sebagai error: kedua kemampuan jalan, cuma pemainnya
+-- tidak bisa membedakan mana yang baru saja dia pakai.
+--
+-- Yang diuji di sini kontras DI DALAM satu senjata, bukan antar senjata. Dua
+-- senjata boleh berbagi gerakan kalau kemampuannya memang mirip -- Spawn dan
+-- Trap dua-duanya lemparan pendek -- tapi slot pertama dan kedua senjata yang
+-- SAMA dipakai bergantian terus-menerus, dan di situ kemiripan langsung
+-- terasa sebagai tombol yang tidak melakukan apa-apa.
 table.insert(cases, {
-	name = "senjata yang kecepatannya jauh berbeda tidak berbagi gerakan",
+	name = "slot ringan dan berat tiap senjata tidak berbagi gerakan",
 	run = function()
-		local pasangan = {
-			{ "weapon_magnum", "weapon_repeater" },
-			{ "weapon_ranged", "weapon_repeater" },
-			{ "weapon_boss_a", "weapon_panic" },
-		}
-		for _, pair in pasangan do
-			local a = Abilities.get(pair[1], "light") :: any
-			local b = Abilities.get(pair[2], "light") :: any
-			local moveA = Poses.moveFor(a.kind, "light", pair[1])
-			local moveB = Poses.moveFor(b.kind, "light", pair[2])
+		for _, weaponId in shippedWeapons() do
+			local light = Abilities.get(weaponId, "light") :: any
+			local heavy = Abilities.get(weaponId, "heavy") :: any
+			local moveLight = Poses.moveFor(light.kind, "light", weaponId)
+			local moveHeavy = Poses.moveFor(heavy.kind, "heavy", weaponId)
 			assert(
-				moveA ~= moveB,
-				string.format("%s dan %s memakai gerakan '%s' yang sama", pair[1], pair[2], moveA)
+				moveLight ~= moveHeavy,
+				string.format("%s memutar '%s' di kedua slot", weaponId, moveLight)
+			)
+		end
+	end,
+})
+
+-- Senjata api tidak boleh memutar gerakan jarak dekat. Ini test yang paling
+-- dekat dengan apa yang benar-benar dilihat pemain, dan dia ada karena
+-- kesalahannya pernah tayang: Broadcast memutar `arc_heavy` -- ayunan palu
+-- 180 derajat -- padahal kemampuannya "sekali tembak ke semua musuh di
+-- depanmu", dan Rainbow Table memutar ayunan memutar jarak dekat.
+--
+-- Sebabnya satu: `kind` menyatakan BENTUK SASARAN ("arc" = kerucut di depan,
+-- "spin" = melingkari pemain), bukan gerakan, dan dulu gerakan dipilih dari
+-- `kind` saja.
+table.insert(cases, {
+	name = "senjata api tidak memutar gerakan jarak dekat",
+	run = function()
+		local MELEE = {
+			arc_light = true,
+			arc_heavy = true,
+			leap = true,
+			spin = true,
+			push = true,
+		}
+		for weaponId in Poses.FIREARMS do
+			for _, slot in Abilities.SLOTS do
+				local ability = Abilities.get(weaponId, slot) :: any
+				local move = Poses.moveFor(ability.kind, slot, weaponId)
+				assert(
+					not MELEE[move],
+					string.format("%s/%s memutar gerakan melee '%s'", weaponId, slot, move)
+				)
+			end
+		end
+	end,
+})
+
+-- Daftar senjata api diketik tangan di Poses.luau supaya modul itu tetap tanpa
+-- dependensi. Harga dari pilihan itu: daftarnya bisa ketinggalan. Test ini
+-- yang membayarnya -- keluarga keempat yang ditambahkan tanpa didaftarkan
+-- gagal di sini, bukan di layar pemain.
+table.insert(cases, {
+	name = "daftar senjata api cocok dengan keluarga jarak jauh",
+	run = function()
+		local expected: { [string]: boolean } = {}
+		for _, familyId in Families.ORDER do
+			if familyId == "wrench" then
+				continue
+			end
+			expected[Families.starterOf(familyId)] = true
+			for _, weaponId in Families.formsOf(familyId) do
+				expected[weaponId] = true
+			end
+		end
+		for weaponId in expected do
+			assert(
+				Poses.FIREARMS[weaponId],
+				string.format("%s tidak terdaftar di Poses.FIREARMS", weaponId)
+			)
+		end
+		for weaponId in Poses.FIREARMS do
+			assert(
+				expected[weaponId],
+				string.format("%s terdaftar sebagai senjata api tapi bukan", weaponId)
 			)
 		end
 	end,
