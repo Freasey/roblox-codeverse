@@ -68,7 +68,6 @@ export type Enemy = {
 	attackDamage: number,
 	attackInterval: number,
 	targeting: Types.TargetProfile,
-	matchCoins: number,
 	laneIndex: number,
 	-- Index waypoint yang sedang dituju. Mulai dari 2 karena musuh di-spawn
 	-- tepat di waypoint 1.
@@ -437,7 +436,6 @@ local function spawnFromEntry(entry: QueueEntry): Enemy?
 	local attackDamage: number
 	local attackInterval: number
 	local targeting: Types.TargetProfile
-	local matchCoins: number
 
 	if entry.isBoss then
 		local def = Bosses[entry.defId]
@@ -450,7 +448,6 @@ local function spawnFromEntry(entry: QueueEntry): Enemy?
 		attackDamage = def.attackDamage
 		attackInterval = def.attackInterval
 		targeting = def.targeting
-		matchCoins = def.matchCoins
 	else
 		local def = Enemies[entry.defId]
 		if def == nil then
@@ -462,7 +459,6 @@ local function spawnFromEntry(entry: QueueEntry): Enemy?
 		attackDamage = def.attackDamage
 		attackInterval = def.attackInterval
 		targeting = def.targeting
-		matchCoins = def.matchCoins
 	end
 
 	hp = math.max(1, math.floor(hp + 0.5))
@@ -484,7 +480,6 @@ local function spawnFromEntry(entry: QueueEntry): Enemy?
 		attackDamage = attackDamage,
 		attackInterval = attackInterval,
 		targeting = targeting,
-		matchCoins = matchCoins,
 		laneIndex = laneIndex,
 		waypointIndex = 2,
 		position = spawnPosition,

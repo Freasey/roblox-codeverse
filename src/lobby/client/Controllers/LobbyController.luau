@@ -18,9 +18,10 @@
 --
 -- Mockup menu menggambar tombol "Upgrade 50 koin" di panel detail, dan
 -- catatannya sendiri menandai itu sebagai hal yang belum diputuskan. Yang
--- berlaku di game ini: upgrade senjata hidup DI DALAM match, dibayar cash
--- match, dan dimulai ulang tiap match (`FormRules`). Tidak ada level
--- senjata permanen yang bisa dinaikkan dari lobby.
+-- berlaku di game ini: yang tumbuh di dalam match bentuk senjatanya, lewat
+-- lima pilihan stat tanpa mata uang apa pun (`FormRules`), dan dimulai ulang
+-- tiap match. Tidak ada level senjata permanen yang bisa dinaikkan dari lobby.
+-- Koin lobby dipakai untuk MEMBELI dan CRAFT senjata, bukan menaikkan level.
 --
 -- Versi panel ini sebelumnya menggambar tombol "Upgrade <harga>" yang
 -- menghitung harganya dengan benar, lengkap dengan "Pilih alur" dan "Level

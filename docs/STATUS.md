@@ -1378,6 +1378,65 @@ kertas (semua serangan kena, tanpa upgrade dan buff):
 Belum diuji dimainkan. Hitungannya tidak memasukkan peluang meleset (lemparan
 punya jeda terbang) maupun waktu terpaku.
 
+### 4.an Cash dan Toko Match dicabut seluruhnya (2026-12-25)
+
+Arena punya dua mata uang: **cash** yang didapat dari membunuh musuh dan
+menyelesaikan wave, dan **koin** permanen di lobby. Cash cuma bisa dibelanjakan
+di Toko Match.
+
+Yang baru ketahuan waktu mencabutnya: **cash sudah tidak bisa dibelanjakan sama
+sekali, dan sudah lama.** Jejaknya tiga lapis. Kelima item Toko Match
+dimatikan lewat `Config.MATCH_SHOP_ITEMS_ENABLED = false`. Sistem upgrade senjata
+dalam match, yang dulu dibayar cash, sudah diganti `FormRules` yang tidak memakai
+mata uang apa pun. Dan `Balance.matchUpgradePrice`, kurva harga yang
+menggantikannya, tidak dipanggil satu berkas pun di seluruh `src/`.
+
+Jadi yang berjalan selama ini: musuh menjatuhkan cash, wave membayar cash, HUD
+menampilkan saldonya, server menyiarkannya per pemain tiap kali berubah, dan
+tidak ada satu pun barang untuk dibeli. Angka yang naik tanpa pernah bisa
+dipakai lebih buruk daripada tidak ada angka sama sekali, karena pemain
+mengumpulkannya dengan asumsi dia berguna.
+
+Yang dihapus: `ShopService.luau` (820 baris), `ShopItems.luau`, `ShopRules.luau`,
+`ShopRules.spec.luau`, tiga remote (`MatchCoins`, `BuyShopItem`, `ShopState`),
+label cash di HUD, `matchCoins` di tiap definisi musuh dan boss,
+`Balance.waveCash` beserta `WAVE_REWARD_*`, `SHOP_PRICE_GROWTH`,
+`MATCH_UPGRADE_*`, `matchUpgradePrice`, dan `Config.MATCH_SHOP_ITEMS_ENABLED`.
+
+Ikut dicabut: pengali tim `CombatService.setModifiers`. Dia cuma punya satu
+pemasok, yaitu Toko Match, dan `BuffService.multipliers()` sudah mengisi peran
+yang sama dari sumber yang masih hidup.
+
+YANG TIDAK DISENTUH, dan ini syaratnya: koin permanen, `RewardService`,
+`ProgressionService`, `ProgressionRules`, serta membeli dan craft senjata di
+lobby. Tidak satu pun bersinggungan dengan cash, jadi upgrade senjata persis
+seperti sebelumnya.
+
+Satu angka rancangan sengaja dicatat di sini karena kodenya hilang: kurva harga
+upgrade dalam match adalah base 150 dengan pertumbuhan 1,35 per level, yaitu
+150, 202, 273, 369, 498, 672, 908, 1.225, 1.654, totalnya 5.951 untuk naik dari
+level 1 ke 10. Kalau level senjata dibangun lagi, kurvanya ada di sini.
+
+### 4.ao Mekanik sandera boss Locker jadi kosong (2026-12-25)
+
+Locker (boss wave 10, analogi ransomware) menyandera upgrade tim yang dibeli di
+Toko Match: selama dia hidup, damage dan attack speed tim kembali ke nilai dasar.
+Tanpa toko, tidak ada lagi yang bisa disandera, jadi yang tersisa dari Locker
+cuma panggilan minion terus-menerus. Dia tetap boss yang keras, tapi tanpa
+analogi.
+
+Test `BossRules` yang memaksa `mechanic.locksShop` ikut dicabut, dan SENGAJA
+tidak diganti patokan lain yang kebetulan lulus: mekanik itu memang sedang
+kosong, dan test yang berpura-pura dia masih utuh lebih buruk daripada tidak ada
+test sama sekali.
+
+Usul sasaran berikutnya, ditulis di header `Locker.luau` supaya tidak hilang:
+sandera bentuk senjatanya. Satu-satunya milik pemain di dalam match sekarang
+adalah bentuk dari lima pilihan stat, dan mengembalikannya ke bentuk dasar
+selama boss hidup justru analogi yang lebih tepat daripada yang lama, karena
+yang disandera bukan barang yang dibeli melainkan bentuk yang dia bangun
+sepanjang match.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

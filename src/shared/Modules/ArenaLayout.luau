@@ -61,7 +61,7 @@ ArenaLayout.WALL_EXTENT = 68 -- = GRID * TILE + TILE / 2
 -- dan tidak pernah ada keputusan sulit. Dengan tiga, selalu ada satu lane yang
 -- kurang dijaga, dan itulah yang membuat Toko Match (penghalang, turret) punya
 -- arti. Tidak ada kode lain yang mematok jumlah lane: EnemyService dan
--- ShopService dua-duanya membaca `laneCount()`, jadi angka ini aman diubah.
+-- dua-duanya membaca `laneCount()`, jadi angka ini aman diubah.
 ArenaLayout.LANE_ANGLES = { 90, 210, 330 }
 ArenaLayout.LANE_WAYPOINTS = 7
 ArenaLayout.LANE_OUTER_RADIUS = 62

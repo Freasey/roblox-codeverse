@@ -2,22 +2,22 @@
 -- Locker.luau — mekanik boss wave 10 (CONCEPT.md: analogi Ransomware).
 --
 -- Ransomware tidak melarang korban berbelanja; dia menyandera yang sudah
--- dimiliki korban lalu meminta tebusan. Mekaniknya meniru itu dengan
--- MENYANDERA UPGRADE TIM yang sudah dibeli: selama Locker hidup, damage dan
--- attack speed kembali ke nilai dasar. Sambil itu dia memanggil minion
--- terus-menerus, jadi menunggu bukan pilihan.
+-- dimiliki korban lalu meminta tebusan. Mekaniknya dulu meniru itu dengan
+-- menyandera upgrade tim yang dibeli di Toko Match: selama Locker hidup,
+-- damage dan attack speed kembali ke nilai dasar.
 --
--- Kunci toko (`setLocked`) juga dipasang, tapi sadari bahwa dia tidak menolak
--- apa pun: toko cuma buka saat `Intermission`, Locker cuma hidup saat
--- `WaveActive`, dan wave 10 adalah wave terakhir v1 sehingga tidak ada
--- `Intermission` sesudahnya. Jadi kunci itu cuma membuat pesan penolakannya
--- benar; yang betulan mengikat adalah sanderanya.
+-- SANDERANYA SUDAH TIDAK ADA, dan bukan karena dibatalkan: cash dan Toko Match
+-- dicabut seluruhnya pada 25 Desember 2026, jadi tidak ada lagi upgrade tim
+-- untuk disandera. Yang tersisa dari Locker cuma panggilan minion
+-- terus-menerus, dan itu membuatnya boss yang keras tapi tanpa analogi.
 --
--- Pasang dan lepas WAJIB berpasangan. Kalau boss mati lewat jalur yang tidak
--- memanggil `onDefeated` (match dibatalkan, Core hancur di detik yang sama),
--- sanderanya akan terbawa ke match berikutnya dan terlihat sebagai damage yang
--- diam-diam mengecil. Dua jaring pengamannya: `Locker.cleanup` di bawah, dan
--- `ShopService.reset()` yang dipanggil saat match mulai.
+-- Jadi dia MENUNGGU SASARAN BARU, bukan menunggu dihapus. Analogi ransomware
+-- butuh sesuatu milik pemain yang bisa ditahan lalu dikembalikan, dan sekarang
+-- satu-satunya milik pemain di dalam match adalah bentuk senjatanya dari lima
+-- pilihan stat (`FormRules`). Menyandera itu berarti mengembalikan pemain ke
+-- bentuk dasarnya selama boss hidup, dan itu justru analogi yang lebih tepat
+-- daripada yang lama: yang disandera bukan barang yang dibeli, melainkan
+-- bentuk yang dia bangun sepanjang match. Lihat docs/STATUS.md.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -25,7 +25,6 @@ local Shared = ReplicatedStorage.Shared
 local Types = require(Shared.Modules.Types)
 
 local EnemyService = require(script.Parent.Parent.EnemyService)
-local ShopService = require(script.Parent.Parent.ShopService)
 
 local Locker = {}
 
@@ -46,11 +45,6 @@ local function stopSummoning(state: State)
 end
 
 function Locker.onSpawned(state: State, mechanic: Types.LockerMechanic, boss: EnemyService.Enemy)
-	if mechanic.locksShop then
-		ShopService.setLocked(true)
-		ShopService.setSuspended(true)
-	end
-
 	stopSummoning(state)
 
 	local bossId = boss.id
@@ -90,23 +84,17 @@ function Locker.onSpawned(state: State, mechanic: Types.LockerMechanic, boss: En
 	)
 end
 
-function Locker.onDefeated(state: State, mechanic: Types.LockerMechanic)
+function Locker.onDefeated(state: State)
 	stopSummoning(state)
-	if mechanic.locksShop then
-		ShopService.setLocked(false)
-		ShopService.setSuspended(false)
-	end
-	print("[Locker] boss mati, upgrade tim dipulihkan")
+	print("[Locker] boss mati")
 end
 
--- Dipanggil juga saat match dibatalkan atau Core hancur, lewat jalur yang
--- bukan kematian boss. Tanpa dua baris ini, sandera upgrade bisa terbawa ke
--- match berikutnya; `ShopService.reset()` saat match mulai adalah jaring
--- pengaman keduanya.
+-- Dipanggil juga saat match dibatalkan atau Core hancur, lewat jalur yang bukan
+-- kematian boss. Yang dihentikan cuma panggilan minion-nya sekarang, tapi
+-- fungsinya tetap ada: thread yang tidak dihentikan akan terus memanggil minion
+-- ke match berikutnya.
 function Locker.cleanup(state: State)
 	stopSummoning(state)
-	ShopService.setLocked(false)
-	ShopService.setSuspended(false)
 end
 
 return Locker

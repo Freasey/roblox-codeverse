@@ -6,6 +6,9 @@
 -- cash, level 1 sampai 10, dan tiga kartu alur. Yang menggantikannya tiga
 -- tombol tanpa harga yang muncul lima kali sepanjang match.
 --
+-- Panel inilah yang akhirnya membuat cash tidak punya tujuan, dan pada
+-- 25 Desember 2026 cash serta Toko Match dicabut seluruhnya.
+--
 -- SEMUA ATURANNYA DI SERVER
 --
 -- Panel ini tidak menghitung apa pun. Stat mana yang masih boleh dipilih

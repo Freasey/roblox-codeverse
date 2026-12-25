@@ -232,7 +232,7 @@ local function onBossDefeated()
 		if def.mechanic.kind == "splitter" then
 			Splitter.onDefeated(splitterState, def.mechanic)
 		elseif def.mechanic.kind == "locker" then
-			Locker.onDefeated(lockerState, def.mechanic)
+			Locker.onDefeated(lockerState)
 		end
 
 		grantMaterial(def.dropMaterial, 1)

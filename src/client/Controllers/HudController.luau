@@ -1,8 +1,8 @@
 --!strict
--- HudController.luau — HP Core, nomor wave, state match, timer, koin tim.
+-- HudController.luau — HP Core, nomor wave, state match, timer.
 --
 -- Semua yang ditampilkan datang dari MatchStore, yang isinya payload
--- `Remotes.MatchState` dan `Remotes.MatchCoins` (bagian 3.6). Controller ini
+-- `Remotes.MatchState` (bagian 3.6). Controller ini
 -- tidak menghitung apa pun: kalau HUD menghitung sendiri (misal menghitung
 -- timer turun dengan jamnya sendiri), angkanya akan melenceng dari server
 -- begitu ada satu paket yang hilang, dan pemain melihat hitung mundur yang
@@ -32,7 +32,6 @@ local STATE_TEXT: { [string]: string } = {
 local gui: ScreenGui? = nil
 local waveLabel: TextLabel? = nil
 local stateLabel: TextLabel? = nil
-local coinsLabel: TextLabel? = nil
 local coreBar: UiKit.Bar? = nil
 local bossPanel: Frame? = nil
 local bossBar: UiKit.Bar? = nil
@@ -55,11 +54,6 @@ local function build()
 	state.TextColor3 = UiKit.COLOR_MUTED
 	state.TextSize = 14
 
-	local coins =
-		UiKit.label(panel, "Coins", UDim2.fromOffset(204, 6), UDim2.fromOffset(122, 20), "")
-	coins.TextXAlignment = Enum.TextXAlignment.Right
-	coins.TextColor3 = UiKit.COLOR_WARN
-
 	local core = UiKit.bar(panel, "CoreHp", UDim2.fromOffset(14, 50), UDim2.fromOffset(312, 16))
 
 	-- Panel boss dipasang sekarang tapi disembunyikan sampai BossState bilang
@@ -78,7 +72,6 @@ local function build()
 	gui = screen
 	waveLabel = wave
 	stateLabel = state
-	coinsLabel = coins
 	coreBar = core
 	bossPanel = boss
 	bossBar = bossHp
@@ -102,18 +95,6 @@ local function renderMatch()
 		state.Text = description
 	end
 
-	-- Sandera upgrade oleh boss Locker ditempel ke baris ini, bukan dibikin
-	-- label sendiri, dan BUKAN di panel toko: panel toko cuma muncul saat
-	-- `Intermission`, sementara Locker cuma hidup saat `WaveActive` — jadi
-	-- pemain tidak akan pernah melihatnya di sana. Baris state ini satu-satunya
-	-- teks HUD yang selalu terlihat sepanjang match.
-	--
-	-- Tanpa pemberitahuan apa pun, damage tim yang tiba-tiba kembali ke nilai
-	-- dasar terasa seperti bug, bukan seperti mekanik boss.
-	if MatchStore.getShopState().suspended then
-		state.Text = state.Text .. " · upgrade tim disandera"
-	end
-
 	UiKit.setBar(
 		bar,
 		payload.coreHp,
@@ -124,16 +105,6 @@ local function renderMatch()
 			math.floor(payload.coreMaxHp + 0.5)
 		)
 	)
-end
-
-local function renderCoins()
-	local coins = coinsLabel
-	if coins == nil then
-		return
-	end
-	-- Tanpa kata "tim": saldo ini milik pemain yang melihatnya sendiri, dan
-	-- "cash tim" menjanjikan satu kolam bersama yang sudah tidak ada.
-	coins.Text = string.format("%d cash", MatchStore.getCoins())
 end
 
 local function renderBoss()
@@ -172,15 +143,9 @@ function HudController.start()
 	started = true
 
 	build()
-	renderCoins()
 
 	MatchStore.onMatchState:Connect(renderMatch)
-	MatchStore.onCoins:Connect(renderCoins)
 	MatchStore.onBossState:Connect(renderBoss)
-	-- `MatchState` berdetak tiap timer berubah, tapi sandera bisa dipasang dan
-	-- dilepas di tengah wave tanpa `MatchState` ikut berubah. Tanpa baris ini,
-	-- teksnya baru menyusul di detik berikutnya.
-	MatchStore.onShopState:Connect(renderMatch)
 end
 
 return HudController

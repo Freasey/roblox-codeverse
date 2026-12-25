@@ -47,7 +47,6 @@ local MapService = require(Services.MapService)
 local MatchService = require(Services.MatchService)
 local PlayerDataService = require(Common.PlayerDataService)
 local RewardService = require(Services.RewardService)
-local ShopService = require(Services.ShopService)
 local WaveService = require(Services.WaveService)
 
 print(string.format("[%s] server booting (place %d)", Config.GAME_NAME, game.PlaceId))
@@ -272,11 +271,6 @@ MapService.getLobby()
 -- (bagian 3.6). Disuntik, bukan di-require, supaya CombatService tidak
 -- bergantung ke MatchService dan tidak ada lingkaran require.
 CombatService.setGate(MatchService.canAttack)
--- Pengali damage dan cooldown dari Toko Match (M3). Disuntik dengan alasan
--- yang sama dengan gerbangnya: CombatService tidak boleh bergantung ke
--- ShopService, dan ShopService sudah bergantung ke MatchService.
-CombatService.setModifiers(ShopService.getModifiers)
-
 -- Bentuk senjata dan pengali damage pemain, dua-duanya milik FormService:
 -- lima pilihan stat yang menentukan bentuk di wave 5 (lihat `FormRules`).
 --
@@ -366,7 +360,6 @@ WaveService.setBossHooks({
 	isBossAlive = BossService.isBossAlive,
 })
 WaveService.start()
-ShopService.start()
 BossService.start()
 
 -- Boss mati bisa berarti wave sudah bersih (kalau musuh biasanya sudah habis

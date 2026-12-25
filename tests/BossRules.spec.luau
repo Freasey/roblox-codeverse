@@ -174,7 +174,13 @@ table.insert(cases, {
 		assert(mechanic.kind == "locker", "boss_locker harus memakai mekanik locker")
 		assert(mechanic.summonInterval > 0, "summonInterval harus positif")
 		assert(mechanic.summonCount > 0, "summonCount harus positif")
-		assert(mechanic.locksShop, "Locker harus mengunci toko — itu inti mekaniknya")
+		-- Dulu di sini ada `assert(mechanic.locksShop)` dengan alasan "itu inti
+		-- mekaniknya", dan memang benar waktu itu. Cash dan Toko Match dicabut
+		-- 25 Desember 2026, jadi yang tersisa dari Locker cuma panggilan
+		-- minion-nya. Patokannya TIDAK diganti dengan patokan lain yang
+		-- kebetulan lulus: mekanik sandera Locker memang sedang kosong, dan
+		-- test yang berpura-pura dia masih utuh lebih buruk daripada tidak ada
+		-- test sama sekali. Lihat header Locker.luau untuk sasaran berikutnya.
 	end,
 })
 

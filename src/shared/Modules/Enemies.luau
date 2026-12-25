@@ -37,7 +37,6 @@ local Enemies: { [string]: EnemyDef } = {
 		attackDamage = 25,
 		attackInterval = 1.2,
 		targeting = { prefer = "base", aggroRadius = 14, leashRadius = 21 },
-		matchCoins = 5,
 	},
 	fast = {
 		id = "fast",
@@ -48,7 +47,6 @@ local Enemies: { [string]: EnemyDef } = {
 		attackDamage = 15,
 		attackInterval = 0.8,
 		targeting = { prefer = "player", aggroRadius = 25, leashRadius = 37.5 },
-		matchCoins = 7,
 	},
 	tank = {
 		id = "tank",
@@ -59,7 +57,6 @@ local Enemies: { [string]: EnemyDef } = {
 		attackDamage = 60,
 		attackInterval = 1.5,
 		targeting = { prefer = "base", aggroRadius = 8, leashRadius = 12 },
-		matchCoins = 15,
 	},
 }
 

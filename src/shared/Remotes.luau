@@ -23,11 +23,6 @@ local EVENT_NAMES = {
 
 	-- Match (bagian 3.6)
 	"MatchState", -- S -> C: { state, wave, timer, coreHp, coreMaxHp }
-	-- S -> C, PER PEMAIN: saldo cash pemain itu sendiri. Nama remote tetap
-	-- memakai kata "Coins" karena tabel bagian 3.6 memakunya; yang dibaca
-	-- pemain di layar "cash". Dikirim FireClient, bukan FireAllClients --
-	-- lihat ShopService.
-	"MatchCoins",
 	"MatchResult", -- S -> C: { won, waveReached, coins, xp, materials, unlocked }
 	-- Room (place lobby)
 	--
@@ -105,10 +100,6 @@ local EVENT_NAMES = {
 	"ProjectileFired",
 	"EnemyHit", -- S -> C: { id, damage, position } — untuk efek saja
 
-	-- Toko Match
-	"BuyShopItem", -- C -> S: itemId
-	"ShopState", -- S -> C: { open, locked, purchases } — lihat catatan di bawah
-
 	-- Boss
 	"BossState", -- S -> C: { bossId, hp, maxHp, alive } — lihat catatan di bawah
 	"ShowInfoCard", -- S -> C: bossId
@@ -131,14 +122,11 @@ local EVENT_NAMES = {
 	"ActionResult", -- S -> C: { action, ok, reason } — lihat catatan di bawah
 }
 
--- Tiga remote di atas (`ShopState`, `BossState`, `ActionResult`) TIDAK ada di
--- tabel bagian 3.6. Ditambahkan karena milestone-nya memintanya tapi tabelnya
--- tidak menyediakan jalurnya:
+-- Dua remote di atas (`BossState`, `ActionResult`) TIDAK ada di tabel bagian
+-- 3.6. Ditambahkan karena milestone-nya memintanya tapi tabelnya tidak
+-- menyediakan jalurnya:
 --   * `BossState` — M4 minta "HP bar boss di HUD", dan payload `MatchState`
 --     yang sudah dipatok tidak punya tempat untuk HP boss.
---   * `ShopState` — M3 minta toko hanya aktif saat Intermission dan punya
---     batas pembelian per item; client butuh tahu sisa jatahnya untuk
---     menonaktifkan tombol, dan itu bukan sesuatu yang boleh ditebak client.
 --   * `ActionResult` — semua remote C -> S harus bisa ditolak server (koin
 --     kurang, state salah). Tanpa jalur balasan, penolakan jadi tidak terlihat
 --     dan pemain mengira tombolnya rusak.

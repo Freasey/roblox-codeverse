@@ -19,7 +19,6 @@ local suites: { { name: string, cases: { Case } } } = {
 	{ name = "CombatEffects", cases = require("./CombatEffects.spec") },
 	{ name = "RateLimit", cases = require("./RateLimit.spec") },
 	{ name = "MatchRules", cases = require("./MatchRules.spec") },
-	{ name = "ShopRules", cases = require("./ShopRules.spec") },
 	{ name = "BossRules", cases = require("./BossRules.spec") },
 	{ name = "ProgressionRules", cases = require("./ProgressionRules.spec") },
 	{ name = "LeaderboardRules", cases = require("./LeaderboardRules.spec") },

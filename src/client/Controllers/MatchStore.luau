@@ -25,15 +25,6 @@ export type MatchState = {
 	coreMaxHp: number,
 }
 
-export type ShopState = {
-	open: boolean,
-	locked: boolean,
-	purchases: { [string]: number },
-	-- Upgrade tim sedang disandera boss Locker: pembeliannya masih tercatat di
-	-- `purchases`, tapi efeknya nol sampai boss-nya mati.
-	suspended: boolean,
-}
-
 export type BossState = {
 	bossId: string,
 	hp: number,
@@ -60,14 +51,10 @@ export type FormState = {
 }
 
 MatchStore.onMatchState = Signal.new() :: Signal.Signal<MatchState>
-MatchStore.onCoins = Signal.new() :: Signal.Signal<number>
-MatchStore.onShopState = Signal.new() :: Signal.Signal<ShopState>
 MatchStore.onBossState = Signal.new() :: Signal.Signal<BossState>
 MatchStore.onFormState = Signal.new() :: Signal.Signal<FormState>
 
 local matchState: MatchState? = nil
-local coins = 0
-local shopState: ShopState = { open = false, locked = false, purchases = {}, suspended = false }
 local bossState: BossState? = nil
 local formState: FormState? = nil
 local started = false
@@ -98,30 +85,6 @@ function MatchStore.start()
 		end
 		matchState = raw :: MatchState
 		MatchStore.onMatchState:Fire(raw :: MatchState)
-	end)
-
-	Remotes.Events.MatchCoins.OnClientEvent:Connect(function(raw: unknown)
-		if not isNumber(raw) then
-			return
-		end
-		coins = raw :: number
-		MatchStore.onCoins:Fire(coins)
-	end)
-
-	Remotes.Events.ShopState.OnClientEvent:Connect(function(raw: unknown)
-		if type(raw) ~= "table" then
-			return
-		end
-		local payload = raw :: { [string]: unknown }
-		if
-			type(payload.open) ~= "boolean"
-			or type(payload.locked) ~= "boolean"
-			or type(payload.purchases) ~= "table"
-		then
-			return
-		end
-		shopState = raw :: ShopState
-		MatchStore.onShopState:Fire(shopState)
 	end)
 
 	Remotes.Events.FormState.OnClientEvent:Connect(function(raw: unknown)
@@ -166,14 +129,6 @@ end
 function MatchStore.getStateName(): string
 	local current = matchState
 	return if current ~= nil then current.state else "Lobby"
-end
-
-function MatchStore.getCoins(): number
-	return coins
-end
-
-function MatchStore.getShopState(): ShopState
-	return shopState
 end
 
 function MatchStore.getFormState(): FormState?

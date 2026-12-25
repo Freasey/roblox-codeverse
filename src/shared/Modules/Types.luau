@@ -196,7 +196,6 @@ export type EnemyDef = {
 	attackDamage: number,
 	attackInterval: number, -- detik antar pukulan
 	targeting: TargetProfile,
-	matchCoins: number, -- koin match yang dijatuhkan
 }
 
 -- Teks edukatif yang muncul setelah boss kalah (CONCEPT.md: kartu info).
@@ -217,7 +216,6 @@ export type SplitterMechanic = {
 
 export type LockerMechanic = {
 	kind: "locker",
-	locksShop: boolean,
 	summonEnemyId: string,
 	summonCount: number,
 	summonInterval: number, -- detik
@@ -235,7 +233,6 @@ export type BossDef = {
 	attackDamage: number,
 	attackInterval: number,
 	targeting: TargetProfile,
-	matchCoins: number,
 	dropMaterial: string,
 	mechanic: BossMechanic,
 	infoCard: InfoCard,
@@ -261,14 +258,6 @@ export type DifficultyDef = {
 	rewardMult: number,
 	unlockedByDefault: boolean,
 	unlockedBy: string?, -- id difficulty yang harus di-clear dulu
-}
-
-export type ShopItemDef = {
-	id: string,
-	name: string,
-	description: string,
-	cost: number, -- koin match
-	maxPurchases: number, -- per match, 0 = tak terbatas
 }
 
 -- Satu baris di papan wave tertinggi (M6). `name` disimpan di baris ini, bukan

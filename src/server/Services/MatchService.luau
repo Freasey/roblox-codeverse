@@ -79,19 +79,10 @@ MatchService.WARMUP_SECONDS = RoomRules.WARMUP_SECONDS
 MatchService.INTERMISSION_SECONDS = 20
 MatchService.ENDED_SECONDS = 10
 
--- (state baru, state lama). Dipakai WaveService, ShopService, EnemyService.
+-- (state baru, state lama). Dipakai WaveService dan EnemyService.
 MatchService.onStateChanged = Signal.new() :: Signal.Signal<State, State>
 -- Wave berikutnya siap dijalankan: (nomor wave).
 MatchService.onWaveStarted = Signal.new() :: Signal.Signal<number>
--- (cash untuk TIAP peserta, nomor wave). Ditembakkan saat sebuah wave
--- selesai, termasuk wave terakhir.
---
--- Sinyal, bukan panggilan langsung ke ShopService: ShopService sudah
--- me-require MatchService untuk `getState()`, jadi arah sebaliknya akan jadi
--- lingkaran require -- hal yang dilarang eksplisit di header file ini. Jadi
--- MatchService tidak perlu tahu siapa yang memiliki kolam koin, dan yang
--- memiliki kolamnya tidak perlu tahu kapan wave selesai.
-MatchService.onWaveReward = Signal.new() :: Signal.Signal<number, number>
 -- Match selesai: (menang, wave yang dicapai, id kesulitan, daftar UserId peserta).
 MatchService.onMatchEnded = Signal.new() :: Signal.Signal<boolean, number, string, { number }>
 
@@ -607,14 +598,6 @@ function MatchService.onWaveCleared()
 	-- terakhir -- justru hadiah terbesar di seluruh match (wave boss, x2).
 	--
 	-- Wave boss dikenali dari `Waves`, bukan dari daftar nomor wave di sini:
-	-- menambah boss baru nanti cukup mengisi `bossId` di komposisi wave-nya.
-	local def = Waves.get(wave)
-	local isBossWave = def ~= nil and def.bossId ~= nil
-	-- Angkanya PER PEMAIN sekarang, bukan satu kolam yang dibagi: jumlah
-	-- peserta tidak lagi ikut menghitung, dan yang menerimanya ShopService
-	-- membayarkannya ke tiap peserta.
-	MatchService.onWaveReward:Fire(Balance.waveCash(wave, isBossWave), wave)
-
 	if wave >= Waves.LAST_WAVE then
 		endMatch(true)
 		return

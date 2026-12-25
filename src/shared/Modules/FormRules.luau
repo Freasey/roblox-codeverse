@@ -13,7 +13,9 @@
 -- pun, dan pemain solo berhenti di level 6 -- itu pun kalau dia tidak membeli
 -- satu turret pun.
 --
--- Yang menggantikannya tidak memakai mata uang sama sekali.
+-- Yang menggantikannya tidak memakai mata uang sama sekali, dan itu yang
+-- akhirnya mencabut cash: sesudah panel ini, cash tidak punya satu pun barang
+-- untuk dibeli, dan pada 25 Desember 2026 cash serta Toko Match dihapus.
 --
 -- ATURANNYA
 --

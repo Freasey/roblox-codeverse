@@ -40,22 +40,10 @@ local EnemyService = require(script.Parent.EnemyService)
 
 local CombatService = {}
 
-export type Modifiers = {
-	damageMult: number,
-	cooldownMult: number,
-}
-
-local NEUTRAL: Modifiers = { damageMult = 1, cooldownMult = 1 }
-
 -- Gerbang "boleh menyerang sekarang". Disuntik dari luar, bukan di-require dari
 -- MatchService, supaya tidak ada lingkaran require.
 local gate: (Player) -> boolean = function(_player: Player)
 	return false
-end
-
--- Pengali tim dari Toko Match. Disuntik dengan alasan yang sama.
-local modifiers: () -> Modifiers = function()
-	return NEUTRAL
 end
 
 -- Bentuk senjata dan pengali damage pemain, dua-duanya milik FormService.
@@ -70,10 +58,6 @@ end
 
 function CombatService.setGate(fn: (Player) -> boolean)
 	gate = fn
-end
-
-function CombatService.setModifiers(fn: () -> Modifiers)
-	modifiers = fn
 end
 
 function CombatService.setWeaponSource(fn: (number) -> string)
@@ -145,20 +129,18 @@ local function characterParts(player: Player): (Humanoid?, BasePart?)
 end
 
 -- Damage satu pukulan: damage dasar keluarga, dikali kemampuan, dikali pilihan
--- stat pemain, dikali buff tim, dikali pengali Toko.
+-- stat pemain, dikali buff tim.
 --
 -- Dihitung di SATU tempat dan bukan di tiap cabang kemampuan: empat cabang
--- yang masing-masing mengalikan empat hal adalah empat kesempatan untuk
+-- yang masing-masing mengalikan tiga hal adalah empat kesempatan untuk
 -- melewatkan satu pengali, dan yang terlewat tidak akan terlihat sampai ada
 -- yang membandingkan angka damage dengan stopwatch.
 local function damageOf(player: Player, ability: Abilities.Ability): number
-	local mods = modifiers()
 	local buffs = BuffService.multipliers()
 	local damage = Abilities.BASE_DAMAGE
 		* ability.damageMult
 		* damageMultSource(player.UserId)
 		* buffs.damageMult
-		* math.max(0, mods.damageMult)
 	if damage ~= damage or damage <= 0 then
 		return 0
 	end
@@ -903,8 +885,7 @@ local function onUse(player: Player, rawSlot: unknown, rawDirection: unknown, ra
 		return
 	end
 
-	local mods = modifiers()
-	local cooldown = ability.cooldown * math.max(0.1, mods.cooldownMult)
+	local cooldown = ability.cooldown
 	slots[slot] = now + cooldown
 
 	-- Penanda untuk animasi di client, dipasang SEBELUM target dicari: ayunan

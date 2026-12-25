@@ -61,7 +61,7 @@ export type Context = {
 -- `devAllWeapons` dikirim sebagai argumen, bukan dibaca dari Config di dalam
 -- modul ini: modul ini harus tetap bisa di-require Lune, dan test harus bisa
 -- menguji kedua keadaan flag tanpa menyentuh konstanta global. Pola yang sama
--- dengan `priceGrowth` di `ShopRules`.
+-- dengan kurva harga di `Balance`.
 --
 -- Level senjata yang BENAR-BENAR dimiliki selalu menang atas level 1 yang
 -- diberikan flag: menyetel flag tidak boleh menurunkan senjata yang sudah

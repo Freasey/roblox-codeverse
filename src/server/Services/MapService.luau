@@ -3,7 +3,7 @@
 --
 -- Kenapa dipusatkan. Penanda map (bagian 3.4) dibaca beberapa service:
 -- EnemyService butuh waypoint lane dan PrimaryPart Core, MatchService butuh
--- titik spawn, ShopService butuh posisi untuk turret dan penghalang. Kalau
+-- titik spawn, dan kemampuan zona butuh posisi untuk menaruh zonanya. Kalau
 -- masing-masing membaca sendiri, map yang belum ada menghasilkan empat warn
 -- yang isinya sama dan pemain melihat output penuh error berantai. Satu modul
 -- berarti satu warn, sekali, dengan satu pesan yang menyebut apa yang dicari

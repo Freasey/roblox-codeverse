@@ -1,7 +1,7 @@
 --!strict
 -- CoreTurretService.luau — empat turet yang menempel di Core.
 --
--- BEDANYA DENGAN TURET TOKO MATCH (`ShopService.spawnTurret`). Yang itu
+-- BEDANYA DENGAN TURET TOKO MATCH, yang dulu dibeli dengan cash. Yang itu
 -- dibeli 250 koin, berdiri di lantai arena 26 stud dari Core, hilang saat
 -- efek match dibersihkan, dan angkanya tetap sepanjang match. Yang di sini
 -- gratis, menempel di Core sejak server naik, tidak pernah dibongkar, dan

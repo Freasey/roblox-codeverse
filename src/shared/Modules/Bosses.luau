@@ -23,7 +23,6 @@ local Bosses: { [string]: BossDef } = {
 		-- Rancangan tidak menetapkan angka boss, jadi dua baris ini pilihan
 		-- implementasi, bukan keputusan desain.
 		targeting = { prefer = "base", aggroRadius = 10, leashRadius = 15 },
-		matchCoins = 120,
 		dropMaterial = "material_a",
 		mechanic = {
 			kind = "splitter",
@@ -53,11 +52,9 @@ local Bosses: { [string]: BossDef } = {
 		attackDamage = 120,
 		attackInterval = 2.0,
 		targeting = { prefer = "base", aggroRadius = 10, leashRadius = 15 },
-		matchCoins = 250,
 		dropMaterial = "material_b",
 		mechanic = {
 			kind = "locker",
-			locksShop = true,
 			summonEnemyId = "basic",
 			summonCount = 3,
 			summonInterval = 8,

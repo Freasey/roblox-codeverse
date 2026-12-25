@@ -107,10 +107,10 @@ table.insert(cases, {
 table.insert(cases, {
 	name = "registry memisahkan bucket per remote",
 	run = function()
-		local registry = RateLimit.newRegistry({ Attack = 20, BuyShopItem = 2 }, 2)
-		assert(RateLimit.check(registry, 1, "BuyShopItem", 0))
-		assert(RateLimit.check(registry, 1, "BuyShopItem", 0))
-		assert(not RateLimit.check(registry, 1, "BuyShopItem", 0), "BuyShopItem harus habis")
+		local registry = RateLimit.newRegistry({ Attack = 20, ChooseStat = 2 }, 2)
+		assert(RateLimit.check(registry, 1, "ChooseStat", 0))
+		assert(RateLimit.check(registry, 1, "ChooseStat", 0))
+		assert(not RateLimit.check(registry, 1, "ChooseStat", 0), "ChooseStat harus habis")
 		-- Attack punya batas sendiri yang jauh lebih longgar.
 		assert(RateLimit.check(registry, 1, "Attack", 0), "Attack tidak boleh ikut terblokir")
 	end,

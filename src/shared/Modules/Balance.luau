@@ -30,10 +30,6 @@ Balance.XP_LEVEL_GROWTH = 1.25
 Balance.UPGRADE_BASE_PRICE = 50
 Balance.UPGRADE_PRICE_GROWTH = 1.35
 
--- Harga upgrade DI DALAM match, dibayar cash. Lihat `Balance.matchUpgradePrice`
--- untuk perhitungan anggarannya.
-Balance.MATCH_UPGRADE_BASE_PRICE = 150
-Balance.MATCH_UPGRADE_PRICE_GROWTH = 1.35
 Balance.DAMAGE_PER_LEVEL = 0.12
 
 -- Batas musuh aktif sekaligus (bagian 1.3). Sisa spawn masuk antrian, bukan
@@ -63,30 +59,6 @@ Balance.BASE_DAMAGE_MULT = 0.2
 -- 1.0 sekarang, dan dia ada sebagai titik masuk: pengurang damage dari upgrade
 -- atau item nanti dipasang di sini, bukan disebar ke pemanggil.
 Balance.PLAYER_DAMAGE_MULT = 1.0
-
--- Hadiah koin match per wave. Masuk kolam tim, BUKAN koin permanen, dan itu
--- yang membuat pengali jumlah pemain di bawah koheren.
---
--- Kalau hadiah per wave masuk koin permanen, main solo jadi 4x lebih efisien
--- per orang untuk farming, dan game co-op yang menghukum main bareng akan
--- dimainkan solo oleh semua orang. Kolam koin match dibagi tim, jadi x4 solo
--- cuma menormalkan daya beli per orang -- tidak memberi solo keuntungan yang
--- dibawa keluar dari match.
-Balance.WAVE_REWARD_BASE = 200
-Balance.WAVE_REWARD_PER_WAVE = 50
--- Wave boss dikali dua karena boss yang membuat wave itu terasa sebagai puncak.
-Balance.WAVE_REWARD_BOSS_MULT = 2
-
--- Harga Toko Match naik per pembelian item yang sama, dan ini PENGGANTI batas
--- jumlah (`maxPurchases`), bukan tambahan untuknya.
---
--- Kenapa diganti: dengan hadiah per wave di atas, solo mengumpulkan sekitar
--- 21.200 koin sepanjang 10 wave, sementara toko yang seluruh itemnya dibatasi
--- cuma bisa menyerap 3.450. Artinya toko habis diborong di wave 3-4 dan enam
--- wave sisanya koinnya tidak ada gunanya. Dengan harga yang naik, 10 tumpuk
--- damage up memakan 6.647 koin alih-alih 2.000: uang selalu punya tujuan, dan
--- kelebihan pasokan solo terkoreksi lewat harga, bukan lewat tembok.
-Balance.SHOP_PRICE_GROWTH = 1.25
 
 -- Respawn pemain. Sebelum musuh bisa menyerang, kematian pemain tidak punya
 -- konsekuensi apa pun dan angka ini tidak berarti; sekarang dia salah satu knob
@@ -210,41 +182,12 @@ end
 
 -- Harga naik dari level `fromLevel` ke `fromLevel + 1`, dibayar KOIN di lobby.
 --
--- Tidak dipakai selama upgrade senjata hidup di dalam match: yang berlaku
--- sekarang `matchUpgradePrice` di bawah. Dibiarkan utuh karena kurvanya masih
--- benar dan menunggu kalau upgrade lobby dinyalakan lagi.
+-- Belum dipanggil siapa pun: level senjata belum ada jalurnya, baik di lobby
+-- maupun di dalam match. Dibiarkan utuh karena kurvanya masih benar dan koin
+-- lobby satu-satunya mata uang yang tersisa sesudah cash dicabut, jadi kalau
+-- level senjata dibangun nanti, dia dibangun di atas kurva ini.
 function Balance.upgradePrice(fromLevel: number): number
 	return math.floor(Balance.UPGRADE_BASE_PRICE * Balance.UPGRADE_PRICE_GROWTH ^ (fromLevel - 1))
-end
-
--- Harga naik satu level DI DALAM match, dibayar cash.
---
--- Angkanya dipilih terhadap anggaran yang benar-benar masuk, bukan dikarang.
--- Satu run penuh 10 wave memberi tiap pemain 5.300 cash dari hadiah wave
--- ditambah cash dari membunuh -- sekitar 1.394 solo dan 513 per orang di tim
--- berempat, jadi totalnya 6.694 solo dan 5.813 berempat. Menaikkan satu
--- senjata dari level 1 ke 10 butuh sembilan kali upgrade:
---
---   150, 202, 273, 369, 498, 672, 908, 1.225, 1.654  -- totalnya 5.951
---
--- Jadi level maksimum bisa dicapai dalam satu run, tapi cuma kalau hampir
--- seluruh cash ditumpahkan ke satu senjata dan nyaris tidak ada yang tersisa.
--- Itu yang membuat tiap jeda jadi pilihan, bukan formalitas.
---
--- Ada sembilan jeda antar wave dalam satu match dan sembilan kali upgrade
--- untuk mencapai level 10, jadi "satu upgrade tiap wave" bukan kebetulan --
--- itu memang bentuk yang dituju.
---
--- Ini TEBAKAN PERTAMA yang menunggu playtest, bukan angka yang sudah terbukti.
--- Kalau terasa salah, yang digeser dua konstanta di atas, bukan rumus di sini.
-function Balance.matchUpgradePrice(fromLevel: number): number
-	if fromLevel ~= fromLevel or fromLevel < 1 then
-		return math.huge
-	end
-	local level = math.floor(fromLevel)
-	return math.floor(
-		Balance.MATCH_UPGRADE_BASE_PRICE * Balance.MATCH_UPGRADE_PRICE_GROWTH ^ (level - 1)
-	)
 end
 
 -- Kosakata kunci `effects` di `WeaponPathTier`, dan di mana tiap kunci harus
@@ -447,37 +390,6 @@ function Balance.applyXp(level: number, xp: number, gained: number): (number, nu
 	end
 
 	return newLevel, newXp, gainedLevels
-end
-
--- Cash yang didapat SATU PEMAIN dari satu wave yang baru selesai.
---
--- Per pemain, bukan satu kolam tim, dan itu berubah sejak cash jadi mata uang
--- upgrade senjata. Upgrade senjata milik satu orang: kalau empat pemain
--- berbagi satu kolam untuk barang pribadi, tiap orang cuma kebagian seperempat
--- dan yang paling cepat menekan tombol memakai uang bersama untuk dirinya
--- sendiri. Dengan hadiah per pemain, anggaran satu pemain tidak bergantung
--- pada berapa orang yang ikut.
---
--- Pengali jumlah pemain yang dulu ada di sini (solo x4, duo x2, sisanya x1)
--- ikut dibuang bersamanya. Gunanya dulu menyamakan kolam TIM lintas jumlah
--- pemain, karena jumlah musuh -- dan karena itu cash dari membunuh -- ikut
--- mengecil saat sendirian. Sekarang yang disamakan anggaran PER PEMAIN, dan
--- itu sudah tercapai tanpa pengali: satu run penuh memberi 5.300 cash dari
--- hadiah wave kepada setiap pemain, berapa pun jumlah mereka.
---
--- `isBossWave` sengaja diminta sebagai argumen, bukan dicari sendiri: modul ini
--- tidak tahu apa pun soal boss, dan membuatnya me-require Waves atau Bosses
--- akan menukar satu argumen dengan satu lingkaran require. Pemanggilnya sudah
--- punya jawabannya: `Waves.get(wave).bossId ~= nil`.
-function Balance.waveCash(wave: number, isBossWave: boolean): number
-	if wave ~= wave or wave < 1 or wave == math.huge then
-		return 0
-	end
-	local base = Balance.WAVE_REWARD_BASE + Balance.WAVE_REWARD_PER_WAVE * (math.floor(wave) - 1)
-	if isBossWave then
-		base *= Balance.WAVE_REWARD_BOSS_MULT
-	end
-	return math.floor(base)
 end
 
 return Balance

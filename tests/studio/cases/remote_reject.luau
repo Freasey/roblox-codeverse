@@ -91,7 +91,6 @@ local PLAYER_GATED = {
 	{ remote = "Attack", arg = "bukanVector3" },
 	{ remote = "SetReady", arg = "bukanBoolean" },
 	{ remote = "SelectLoadout", arg = 123 },
-	{ remote = "BuyShopItem", arg = 123 },
 	{ remote = "BuyWeapon", arg = 123 },
 	{ remote = "CraftWeapon", arg = 123 },
 	-- RequestAction menyusul ke daftar ini: handler-nya sekarang memanggil

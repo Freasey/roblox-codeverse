@@ -62,8 +62,8 @@ local STEPS: { [string]: Step } = {
 	},
 	intermission = {
 		id = "intermission",
-		text = "Jeda 20 detik. Toko Match buka di kanan: di situ senjatamu naik "
-			.. "level, dibayar cash. Cash-mu sendiri, dan habis saat match selesai.",
+		text = "Jeda 20 detik sebelum wave berikutnya. Pakai untuk kembali ke "
+			.. "posisi, bukan untuk berdiri diam.",
 	},
 	boss = {
 		id = "boss",
@@ -72,8 +72,8 @@ local STEPS: { [string]: Step } = {
 	},
 	ended = {
 		id = "ended",
-		text = "Koin dan XP dari match ini tersimpan permanen. Level senjata tidak: "
-			.. "tiap match dimulai lagi dari level 1.",
+		text = "Koin dan XP dari match ini tersimpan permanen, dan dipakai di "
+			.. "lobby untuk membeli serta craft senjata.",
 	},
 }
 
