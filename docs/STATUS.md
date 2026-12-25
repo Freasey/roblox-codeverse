@@ -1364,6 +1364,20 @@ bentuk dasar, yang memang tidak punya aksen.
 Belum terbukti: semuanya lulus tes dan type check, tapi semuanya soal apa yang
 TERLIHAT, dan tidak satu pun bisa dinilai tanpa menjalankannya di Studio.
 
+### 4.an Penyesuaian keseimbangan dari hitungan DPS (2026-12-25)
+
+Tiga `damageMult` diubah sesudah damage per detik tiap senjata dihitung di atas
+kertas (semua serangan kena, tanpa upgrade dan buff):
+
+- `rifle_ping` 0.55 → 0.45. Rifle menyamai Wrench ke satu musuh dengan jangkauan
+  hampir tiga kali lipat; serangan ringannya sekarang sekitar 42 DPS, Wrench 50.
+- `repeater_dictionary` 0.25 → 0.4. 2,5 detik terpaku dulu memberi 131 damage,
+  hampir sama dengan 125 dari menembak biasa; sekarang 210.
+- `sandbox_containment` 0.55 → 0.75. Sandbox jauh di bawah bentuk lain.
+
+Belum diuji dimainkan. Hitungannya tidak memasukkan peluang meleset (lemparan
+punya jeda terbang) maupun waktu terpaku.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian
