@@ -189,7 +189,7 @@ function resize() {
 function draw(f) {
   const tags = document.getElementById("tags");
   rigs.forEach((r, i) => {
-    const n = Math.min(r.at ?? f, r.skill.frames.length - 1);
+    const n = Math.max(0, Math.min(r.at ?? f, r.skill.frames.length - 1));
     pose(r.rig, r.skill.frames[n]); effects(r.rig, r.w, r.skill, n);
     if (many) {
       let el = tags.children[i] || tags.appendChild(document.createElement("div"));
@@ -229,7 +229,8 @@ if (params.has("f")) { clock = +params.get("f") / 60; sync(); }
 build();
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  // Stempel rAF pertama bisa lebih tua dari `last`; tanpa max(0) indeks framenya -1.
+  const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
   if (playing) clock += dt * speed;
   const len = Math.max(...rigs.map(r => r.skill.frames.length));
   const f = Math.round(clock * 60) % (len + 20);
