@@ -136,4 +136,31 @@ function HitTest.inAimCylinder(
 	return lateral <= radius
 end
 
+-- Jarak dari (x, z) searah (dx, dz) sampai menabrak dinding arena persegi
+-- setengah-lebar `extent` yang berpusat di titik nol. Dihitung, bukan
+-- di-raycast: dindingnya persegi yang sudah diketahui, dan raycast akan ikut
+-- tertahan benda hiasan yang menurut pemain bukan tembok.
+function HitTest.distanceToBounds(
+	x: number,
+	z: number,
+	dx: number,
+	dz: number,
+	extent: number
+): number
+	local length = math.sqrt(dx * dx + dz * dz)
+	if length < 1e-6 then
+		return 0
+	end
+	local best = math.huge
+	for _, axis in { { x, dx / length }, { z, dz / length } } do
+		local position, step = axis[1], axis[2]
+		if step > 1e-9 then
+			best = math.min(best, (extent - position) / step)
+		elseif step < -1e-9 then
+			best = math.min(best, (-extent - position) / step)
+		end
+	end
+	return math.max(0, best)
+end
+
 return HitTest

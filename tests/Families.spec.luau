@@ -192,33 +192,6 @@ table.insert(cases, {
 })
 
 table.insert(cases, {
-	name = "granat tidak bisa dijatuhkan di kaki sendiri",
-	run = function()
-		for _, slot in Abilities.SLOTS do
-			for _, familyId in Families.ORDER do
-				local ids = Families.formsOf(familyId)
-				table.insert(ids, Families.starterOf(familyId))
-				for _, weaponId in ids do
-					local ability = Abilities.get(weaponId, slot)
-					if ability ~= nil and (ability :: Abilities.Ability).kind == "lob" then
-						local a = ability :: Abilities.Ability
-						assert(
-							(a.minDistance or 0) >= 10,
-							string.format(
-								"%s/%s jarak minimum %.1f",
-								weaponId,
-								slot,
-								a.minDistance or 0
-							)
-						)
-					end
-				end
-			end
-		end
-	end,
-})
-
-table.insert(cases, {
 	name = "peluruhan jarak mengecil mulus dan berhenti di lantainya",
 	run = function()
 		local shot = Abilities.get("weapon_ranged", "light")

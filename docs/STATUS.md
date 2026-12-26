@@ -1437,6 +1437,25 @@ selama boss hidup justru analogi yang lebih tepat daripada yang lama, karena
 yang disandera bukan barang yang dibeli melainkan bentuk yang dia bangun
 sepanjang match.
 
+### 4.ao Peluru dan lemparan tidak lagi berhenti di udara (2026-12-26)
+
+Dilaporkan pemain: peluru terasa berhenti atau meledak sebelum kena apa pun.
+Benar: tembakan adalah kerucut berjarak tetap dengan garis sepanjang angka
+tetap, dan lemparan granat meledak di jarak dari lamanya tombol ditahan.
+
+- **Pistol.** Server mencari musuh di jalur selebar `Balance.SHOT_RADIUS` (3,5)
+  sampai dinding arena. Garis peluru disiarkan server lewat `ProjectileFired`
+  (`tracer = true`) dan berakhir di musuh terakhir yang ditembus atau di
+  dinding. `range` sekarang hanya ujung peluruhan damage; `arcCos` dicabut.
+- **Granat** (semua `lob`). Meledak saat menyentuh musuh atau dinding.
+  `chargeSeconds`, `minDistance`, `maxDistance` dicabut. Aturan "tidak bisa
+  dijatuhkan di kaki sendiri" ikut hilang; ledakan tidak melukai pemain.
+- Lemparan Wrench, Rod, Shield dan semua zona tidak berubah.
+- "Tembok" berarti dinding luar arena saja. Core, turret, dan hiasan ditembus.
+
+Siaran per peluru yang dicabut di 4.am kembali, karena sekarang hanya server
+yang tahu di mana peluru berhenti. Belum diuji di Studio.
+
 ## 5. Yang menunggu tindakan di Studio
 
 Dua hal ini tidak bisa dikerjakan dari command line dan menghalangi sebagian

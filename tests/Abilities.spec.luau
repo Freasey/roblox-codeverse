@@ -6,6 +6,7 @@
 -- keempat slotnya, dan serangan ringan yang DPS-nya jauh dari patokan.
 
 local Abilities = require("../src/shared/Modules/Abilities")
+local HitTest = require("../src/shared/Modules/HitTest")
 local FormRules = require("../src/shared/Modules/FormRules")
 local Weapons = require("../src/shared/Modules/Weapons")
 
@@ -175,5 +176,16 @@ local cases = {
 		end,
 	},
 }
+
+table.insert(cases, {
+	name = "peluru berhenti di dinding arena dari mana pun ia ditembakkan",
+	run = function()
+		assertEquals(HitTest.distanceToBounds(0, 0, 1, 0, 67), 67, "dari tengah")
+		assertEquals(HitTest.distanceToBounds(60, 0, -1, 0, 67), 127, "menyeberang")
+		assertEquals(HitTest.distanceToBounds(0, 50, 0, 5, 67), 17, "arah tidak dinormalisasi")
+		assertEquals(HitTest.distanceToBounds(70, 0, 1, 0, 67), 0, "sudah di luar")
+		assertEquals(HitTest.distanceToBounds(0, 0, 0, 0, 67), 0, "tanpa arah")
+	end,
+})
 
 return cases

@@ -479,7 +479,6 @@ local function spawnChargedShot(
 			end
 			orb:Destroy()
 			spawnMuzzleFlash(origin, 2, tint)
-			spawnTracer(origin, 110, 0.32, tint)
 			if mine then
 				CameraController.shake(0.16)
 			end
@@ -600,7 +599,6 @@ local function onAttackSeq(character: Model)
 					-- yang sama akan membuat kemampuan menahan terlihat lebih
 					-- besar daripada yang sebenarnya dia lakukan.
 					spawnMuzzleFlash(at, 0.65, tint)
-					spawnTracer(at, 55, 0.09, tint)
 				end
 				task.wait(cycle)
 			end
@@ -636,7 +634,6 @@ local function onAttackSeq(character: Model)
 		spawnChargedShot(hand, muzzle, tint, mine, if type(windup) == "number" then windup else nil)
 	elseif move == "shoot_heavy" then
 		spawnMuzzleFlash(origin, 1.7, tint)
-		spawnTracer(origin, 90, 0.26, tint)
 		if mine then
 			CameraController.shake(0.11)
 		end
@@ -646,13 +643,11 @@ local function onAttackSeq(character: Model)
 		-- yang tidak pernah padam, dan layar yang berguncang tiap kali akan
 		-- membuat pemainnya tidak bisa membidik sama sekali.
 		spawnMuzzleFlash(origin, 0.65, tint)
-		spawnTracer(origin, 55, 0.09, tint)
 		if mine then
 			CameraController.shake(0.012)
 		end
 	elseif kind == "ranged" then
 		spawnMuzzleFlash(origin, 1, tint)
-		spawnTracer(origin, 70, nil, tint)
 		-- Guncangan kecil hanya untuk pemain yang menembak sendiri. Layar yang
 		-- ikut berguncang tiap kali rekan setim menembak akan bergetar terus
 		-- sepanjang wave.
@@ -849,11 +844,72 @@ local lastCoreHp: number? = nil
 -- karena alternatifnya menahan damage sampai animasinya sampai -- dan
 -- serangan yang tertahan terasa jauh lebih buruk daripada percikan yang
 -- meleset setengah meter.
+-- Bola lemparan yang masih terbang, supaya bisa dihentikan server saat
+-- menyentuh sesuatu.
+local flying: { [number]: BasePart } = {}
+
+-- Garis peluru dari moncong penembak sampai titik berhenti yang dihitung
+-- server.
+local function onTracer(data: { [string]: unknown })
+	local origin = data.origin
+	local direction = data.direction
+	local distance = data.distance
+	if
+		typeof(origin) ~= "Vector3"
+		or typeof(direction) ~= "Vector3"
+		or type(distance) ~= "number"
+	then
+		return
+	end
+
+	local from = origin :: Vector3
+	local finish = from + (direction :: Vector3).Unit * distance
+	local tint: Color3? = nil
+
+	local shooter = data.shooter
+	if typeof(shooter) == "Instance" then
+		local weaponId = shooter:GetAttribute("Weapon")
+		local hand = shooter:FindFirstChild("RightHand")
+		if type(weaponId) == "string" then
+			tint = accentOf(weaponId)
+			local visual = WeaponVisuals.get(weaponId)
+			if visual ~= nil and hand ~= nil and hand:IsA("BasePart") then
+				from = (hand.CFrame * CFrame.new(visual.muzzle)).Position
+			end
+		end
+	end
+
+	local length = (finish - from).Magnitude
+	if length < 0.5 then
+		return
+	end
+	local width = data.width
+	spawnTracer(
+		CFrame.lookAt(from, finish),
+		length,
+		if type(width) == "number" then width else nil,
+		tint
+	)
+end
+
 local function onProjectileFired(payload: unknown)
 	if type(payload) ~= "table" then
 		return
 	end
 	local data = payload :: { [string]: unknown }
+	if data.tracer == true then
+		onTracer(data)
+		return
+	end
+	local stop = data.stop
+	if type(stop) == "number" then
+		local ball: BasePart? = flying[stop]
+		if ball ~= nil then
+			flying[stop] = nil
+			ball:Destroy()
+		end
+		return
+	end
 	local origin = data.origin
 	local direction = data.direction
 	local distance = data.distance
@@ -882,6 +938,14 @@ local function onProjectileFired(payload: unknown)
 		Color3.fromRGB(120, 220, 255)
 	)
 	part.Transparency = 0.1
+
+	local id = data.id
+	if type(id) == "number" then
+		flying[id] = part
+		part.Destroying:Connect(function()
+			flying[id] = nil
+		end)
+	end
 
 	local travelled = 0
 	local lifetime = distance / speed

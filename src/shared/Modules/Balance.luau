@@ -94,6 +94,7 @@ Balance.WAYPOINT_REACH = 1.5
 -- jadi posisi di layar pemain selalu tertinggal sebesar latensi.
 Balance.MELEE_RADIUS_BONUS = 5 -- stud ekstra di luar `range` senjata
 Balance.MELEE_MIN_COS = 0.2 -- cos setengah sudut kerucut; 0.2 ~ 78 derajat
+Balance.SHOT_RADIUS = 3.5 -- setengah lebar jalur peluru pistol, dalam stud
 Balance.RANGED_RADIUS = 5 -- radius silinder di sekitar garis bidik
 
 -- Toko Match (M3). Efeknya ditambahkan secara linear, bukan dikalikan, supaya

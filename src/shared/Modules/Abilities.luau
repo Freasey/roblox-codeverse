@@ -529,7 +529,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 0.27,
 			range = 45,
 			maxTargets = 1,
-			arcCos = 0.985,
 			falloffFrom = 30,
 			falloffMult = 0.6,
 		},
@@ -543,7 +542,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 3,
 			range = 50,
 			maxTargets = 5,
-			arcCos = 0.99,
 			windup = 0.3,
 			falloffFrom = 35,
 			falloffMult = 0.75,
@@ -595,7 +593,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 0.8,
 			range = 50,
 			maxTargets = 1,
-			arcCos = 0.99,
 			falloffFrom = 35,
 			falloffMult = 0.7,
 		},
@@ -609,7 +606,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 8,
 			range = 60,
 			maxTargets = 8,
-			arcCos = 0.995,
 			windup = 0.5,
 		},
 		ranged = {
@@ -622,9 +618,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 7,
 			range = 0,
 			maxTargets = 6,
-			chargeSeconds = 0.8,
-			minDistance = 25,
-			maxDistance = 60,
 			projectileSpeed = 95,
 			projectileRadius = 3,
 			blastRadius = 10,
@@ -666,7 +659,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 0.11,
 			range = 38,
 			maxTargets = 1,
-			arcCos = 0.98,
 			falloffFrom = 22,
 			falloffMult = 0.5,
 		},
@@ -680,7 +672,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 6,
 			range = 38,
 			maxTargets = 2,
-			arcCos = 0.96,
 			channelSeconds = 2.5,
 			tickSeconds = 0.12,
 		},
@@ -738,7 +729,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 0.4,
 			range = 40,
 			maxTargets = 1,
-			arcCos = 0.98,
 			falloffFrom = 26,
 			falloffMult = 0.6,
 			markMult = 1.15,
@@ -769,9 +759,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 8,
 			range = 0,
 			maxTargets = 5,
-			chargeSeconds = 0.8,
-			minDistance = 25,
-			maxDistance = 55,
 			projectileSpeed = 70,
 			projectileRadius = 3,
 			blastRadius = 9,
@@ -832,9 +819,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 1.1,
 			range = 0,
 			maxTargets = 4,
-			chargeSeconds = 0.5,
-			minDistance = 14,
-			maxDistance = 34,
 			projectileSpeed = 60,
 			projectileRadius = 3,
 			blastRadius = 8,
@@ -850,9 +834,6 @@ local SETS: { [string]: Set } = {
 			range = 0,
 			maxTargets = 10,
 			windup = 0.5,
-			chargeSeconds = 0.8,
-			minDistance = 16,
-			maxDistance = 40,
 			projectileSpeed = 55,
 			projectileRadius = 4,
 			blastRadius = 15,
@@ -867,9 +848,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 7,
 			range = 0,
 			maxTargets = 8,
-			chargeSeconds = 1,
-			minDistance = 20,
-			maxDistance = 65,
 			projectileSpeed = 65,
 			projectileRadius = 4,
 			blastRadius = 11,
@@ -911,9 +889,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 1.1,
 			range = 0,
 			maxTargets = 4,
-			chargeSeconds = 0.5,
-			minDistance = 14,
-			maxDistance = 34,
 			projectileSpeed = 60,
 			projectileRadius = 3,
 			blastRadius = 8,
@@ -929,9 +904,6 @@ local SETS: { [string]: Set } = {
 			range = 0,
 			maxTargets = 12,
 			windup = 0.7,
-			chargeSeconds = 0.8,
-			minDistance = 18,
-			maxDistance = 42,
 			projectileSpeed = 55,
 			projectileRadius = 4,
 			blastRadius = 18,
@@ -946,9 +918,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 8,
 			range = 0,
 			maxTargets = 8,
-			chargeSeconds = 1,
-			minDistance = 20,
-			maxDistance = 60,
 			projectileSpeed = 65,
 			projectileRadius = 4,
 			blastRadius = 12,
@@ -996,9 +965,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 0.4,
 			range = 0,
 			maxTargets = 2,
-			chargeSeconds = 0.3,
-			minDistance = 12,
-			maxDistance = 30,
 			projectileSpeed = 75,
 			projectileRadius = 2,
 			blastRadius = 5,
@@ -1015,9 +981,6 @@ local SETS: { [string]: Set } = {
 			maxTargets = 2,
 			channelSeconds = 2.5,
 			tickSeconds = 0.2,
-			chargeSeconds = 0.3,
-			minDistance = 12,
-			maxDistance = 32,
 			projectileSpeed = 80,
 			projectileRadius = 2,
 			blastRadius = 5,
@@ -1072,9 +1035,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 1,
 			range = 0,
 			maxTargets = 4,
-			chargeSeconds = 0.5,
-			minDistance = 14,
-			maxDistance = 32,
 			projectileSpeed = 60,
 			projectileRadius = 3,
 			blastRadius = 8,
@@ -1106,9 +1066,6 @@ local SETS: { [string]: Set } = {
 			cooldown = 8,
 			range = 0,
 			maxTargets = 2,
-			chargeSeconds = 0.8,
-			minDistance = 20,
-			maxDistance = 55,
 			projectileSpeed = 80,
 			projectileRadius = 3,
 			blastRadius = 6,
@@ -1319,16 +1276,12 @@ function Abilities.validate(): (boolean, string?)
 			end
 
 			if a.kind == "shot" then
-				if a.arcCos == nil then
-					return false, string.format("%s/%s tembakan tanpa arcCos", weaponId, slot)
-				end
+				-- `range` di tembakan BUKAN batas tembak: peluru melaju sampai
+				-- kena musuh atau tembok. Dia ujung peluruhan damage-nya.
 				if a.range <= 0 then
-					return false, string.format("%s/%s tembakan tanpa jangkauan", weaponId, slot)
+					return false,
+						string.format("%s/%s tembakan tanpa jarak peluruhan", weaponId, slot)
 				end
-				-- Dua field peluruhan harus datang berpasangan. Yang satu
-				-- tanpa yang lain dibaca `falloffAt` sebagai "tidak meluruh
-				-- sama sekali", dan itu persis kesalahan yang tidak akan
-				-- dilaporkan siapa pun: senjatanya jadi lebih kuat.
 				local from = a.falloffFrom
 				local floor = a.falloffMult
 				if (from == nil) ~= (floor == nil) then
@@ -1359,20 +1312,6 @@ function Abilities.validate(): (boolean, string?)
 				end
 				if (a.projectileSpeed or 0) <= 0 then
 					return false, string.format("%s/%s lemparan tanpa kecepatan", weaponId, slot)
-				end
-				if (a.maxDistance or 0) <= 0 then
-					return false, string.format("%s/%s lemparan tanpa jarak", weaponId, slot)
-				end
-				-- Jarak minimum wajib ada DAN wajib lebih dari nol. Alasannya
-				-- di catatan keluarga Granat: granat yang bisa dijatuhkan di
-				-- kaki sendiri menghapus satu-satunya kelemahan senjata area.
-				if (a.minDistance or 0) <= 0 then
-					return false,
-						string.format("%s/%s lemparan tanpa jarak minimum", weaponId, slot)
-				end
-				if (a.minDistance or 0) > (a.maxDistance or 0) then
-					return false,
-						string.format("%s/%s jarak minimum di atas maksimum", weaponId, slot)
 				end
 			end
 

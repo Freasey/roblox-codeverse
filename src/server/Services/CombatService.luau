@@ -28,6 +28,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Abilities = require(Shared.Modules.Abilities)
+local ArenaLayout = require(Shared.Modules.ArenaLayout)
 local Balance = require(Shared.Modules.Balance)
 local CombatEffects = require(Shared.Modules.CombatEffects)
 local HitTest = require(Shared.Modules.HitTest)
@@ -98,9 +99,21 @@ type Projectile = {
 	-- Hanya untuk `bounce`.
 	bouncesLeft: number,
 	bounceRadius: number,
+	-- Hanya untuk `lob`: dipanggil sekali di titik sentuh pertama (musuh atau
+	-- tembok). Proyektil yang punya ini tidak melukai sambil lewat.
+	onImpact: ((Vector3) -> ())?,
+	visualId: number?,
 }
 
 local projectiles: { Projectile } = {}
+local nextVisualId = 0
+
+-- Dinding arena setebal 2 stud, jadi permukaan dalamnya 1 stud dari sumbunya.
+local WALL_INSIDE = ArenaLayout.WALL_EXTENT - 1
+
+local function distanceToWall(origin: Vector3, direction: Vector3): number
+	return HitTest.distanceToBounds(origin.X, origin.Z, direction.X, direction.Z, WALL_INSIDE)
+end
 local started = false
 local stepConnection: RBXScriptConnection? = nil
 
@@ -293,6 +306,18 @@ local function stepProjectiles(dt: number)
 			projectile.radius,
 			projectile.hit
 		)
+
+		local onImpact = projectile.onImpact
+		if onImpact ~= nil then
+			if #victims > 0 or projectile.remaining <= 0 then
+				table.remove(projectiles, index)
+				-- Bola yang terlihat harus berhenti di sini juga.
+				Remotes.Events.ProjectileFired:FireAllClients({ stop = projectile.visualId })
+				onImpact(projectile.position - Vector3.new(0, 1, 0))
+			end
+			index -= 1
+			continue
+		end
 
 		for _, id in victims do
 			if projectile.budget <= 0 then
@@ -633,29 +658,54 @@ local function runShot(player: Player, ability: Abilities.Ability, direction: Ve
 			return false
 		end
 
-		-- Tidak ada titik moncong di sini, dan tidak ada `ProjectileFired`.
-		--
-		-- Tembakan dulu menyiarkan proyektil ke semua client, dan sejak
-		-- gerakannya punya efeknya sendiri siaran itu jadi salinan kedua:
-		-- client menggambar kilatan moncong dan tracer dari nama gerakannya,
-		-- lalu menggambar sekali lagi bola biru yang terbang dari siaran ini.
-		-- Warnanya pun tidak ikut aksen senjatanya, jadi salinan keduanya
-		-- justru yang melanggar tata bahasa warna.
-		--
-		-- Yang dihemat bukan cuma satu benda per tembakan. Serangan ringan
-		-- Bruteforce Repeater ber-cooldown 0.11 detik, jadi satu pemain yang
-		-- menahan tombolnya menyiarkan sembilan paket per detik ke SEMUA
-		-- client, dan empat pemain yang melakukannya bersamaan membuat tiga
-		-- puluh enam. Lemparan tetap menyiarkan proyektilnya, karena granat
-		-- yang terbang pelan memang harus bisa dikejar mata.
 		local aim = flatAim(direction, rootPart)
-		local ids = collectArc(
-			rootPart.Position,
-			aim,
-			ability.range,
-			ability.arcCos or 0.98,
-			ability.maxTargets
-		)
+		-- Peluru melaju sampai tembok; musuh di jalurnya kena dari yang
+		-- terdekat sampai batas tembusnya habis.
+		local origin = rootPart.Position
+		local wall = distanceToWall(origin, aim)
+		local found: { { id: number, along: number } } = {}
+		for id, enemy in EnemyService.getAll() do
+			if enemy.dead then
+				continue
+			end
+			local lateral, along = HitTest.distanceToAimSegment(
+				HitTest.vec(origin.X, 0, origin.Z),
+				toVec(aim),
+				HitTest.vec(enemy.position.X, 0, enemy.position.Z),
+				wall
+			)
+			if lateral <= Balance.SHOT_RADIUS then
+				table.insert(found, { id = id, along = along })
+			end
+		end
+		table.sort(found, function(a, b)
+			return a.along < b.along
+		end)
+
+		local ids: { number } = {}
+		local stopsAt = wall
+		for _, hit in found do
+			table.insert(ids, hit.id)
+			if #ids >= ability.maxTargets then
+				stopsAt = hit.along
+				break
+			end
+		end
+
+		-- Satu siaran per peluru, supaya garisnya berakhir tepat di tempat
+		-- server memutuskan pelurunya berhenti. Client tidak bisa menghitung
+		-- ini sendiri tanpa berisiko menggambar garis yang membantah damage.
+		Remotes.Events.ProjectileFired:FireAllClients({
+			tracer = true,
+			shooter = player.Character,
+			abilityId = ability.id,
+			origin = origin + Vector3.new(0, 1, 0),
+			direction = aim,
+			distance = stopsAt,
+			width = if ability.slot == "light"
+				then (if ability.cooldown < 0.2 then 0.09 else 0.14)
+				else (if ability.tickSeconds ~= nil then 0.09 else 0.3),
+		})
 
 		-- Damage dihitung PER MUSUH, bukan sekali untuk semuanya: yang
 		-- membedakan tembakan dari ayunan adalah jarak, dan musuh terjauh di
@@ -699,12 +749,7 @@ end
 -- Titik jatuhnya dihitung SEKALI saat dilempar dan tidak mengikuti musuh.
 -- Itu yang membedakan granat dari peluru pengejar: pemain melempar ke tempat
 -- musuh AKAN berada, dan tebakan yang meleset memang harus meleset.
-local function runLob(
-	player: Player,
-	ability: Abilities.Ability,
-	direction: Vector3,
-	charge: number
-)
+local function runLob(player: Player, ability: Abilities.Ability, direction: Vector3)
 	local windup = ability.windup or 0
 	local channel = ability.channelSeconds
 	local tick = ability.tickSeconds
@@ -726,37 +771,58 @@ local function runLob(
 		end
 
 		local aim = flatAim(direction, rootPart)
-		local distance = Abilities.throwDistance(ability, charge)
 		local origin = rootPart.Position + Vector3.new(0, 1, 0)
-		local impact = rootPart.Position + aim * distance
+		local reach = distanceToWall(origin, aim)
+		nextVisualId += 1
 
 		Remotes.Events.ProjectileFired:FireAllClients({
+			id = nextVisualId,
 			abilityId = ability.id,
 			origin = origin,
 			direction = aim,
-			distance = distance,
+			distance = reach,
 			speed = speed,
 		})
 
-		task.delay(distance / speed + fuse, function()
-			detonate(player, ability, impact, damage, blastRadius)
+		table.insert(projectiles, {
+			ownerId = player.UserId,
+			position = origin,
+			direction = aim,
+			speed = speed,
+			remaining = reach,
+			radius = ability.projectileRadius or 3,
+			damage = damage,
+			budget = 1,
+			hit = {},
+			bouncesLeft = 0,
+			bounceRadius = 0,
+			visualId = nextVisualId,
+			onImpact = function(impact: Vector3)
+				task.delay(fuse, function()
+					detonate(player, ability, impact, damage, blastRadius)
 
-			-- Ledakan susulan: lebih kecil, di sekitar titik utama, dan
-			-- damage-nya separuh. Jumlahnya dibatasi `shardCount` dan tidak
-			-- pernah memicu susulan sendiri -- rantai yang bisa memicu dirinya
-			-- tidak punya ujung, dan satu lemparan yang membereskan seluruh
-			-- wave bukan senjata, itu tombol menang.
-			for index = 1, shards do
-				local angle = (index / shards) * math.pi * 2
-				local offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * blastRadius
-				task.delay(0.18 * index, function()
-					local ids =
-						collectRadius(impact + offset, blastRadius * 0.6, ability.maxTargets)
-					strike(player, ids, damage * 0.5)
-					mark(impact + offset, blastRadius * 0.6, 0.5, BLAST_COLOR, 0.2)
+					-- Ledakan susulan: lebih kecil, di sekitar titik utama, dan
+					-- damage-nya separuh. Jumlahnya dibatasi `shardCount` dan tidak
+					-- pernah memicu susulan sendiri -- rantai yang bisa memicu dirinya
+					-- tidak punya ujung, dan satu lemparan yang membereskan seluruh
+					-- wave bukan senjata, itu tombol menang.
+					for index = 1, shards do
+						local angle = (index / shards) * math.pi * 2
+						local offset = Vector3.new(math.cos(angle), 0, math.sin(angle))
+							* blastRadius
+						task.delay(0.18 * index, function()
+							local ids = collectRadius(
+								impact + offset,
+								blastRadius * 0.6,
+								ability.maxTargets
+							)
+							strike(player, ids, damage * 0.5)
+							mark(impact + offset, blastRadius * 0.6, 0.5, BLAST_COLOR, 0.2)
+						end)
+					end
 				end)
-			end
-		end)
+			end,
+		})
 		return true
 	end
 
@@ -957,7 +1023,7 @@ local function onUse(player: Player, rawSlot: unknown, rawDirection: unknown, ra
 	elseif ability.kind == "shot" then
 		runShot(player, ability, unit)
 	elseif ability.kind == "lob" then
-		runLob(player, ability, unit, charge)
+		runLob(player, ability, unit)
 	elseif ability.kind == "deploy" then
 		runDeploy(player, ability, unit)
 	elseif ability.kind == "support" then
