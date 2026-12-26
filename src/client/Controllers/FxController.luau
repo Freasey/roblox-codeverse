@@ -962,7 +962,10 @@ local function onProjectileFired(payload: unknown)
 
 	local travelled = 0
 	local lifetime = distance / speed
-	Debris:AddItem(part, lifetime + 0.2)
+	-- Lemparan hidup lebih lama daripada jarak datarnya: dia terus jatuh
+	-- setelah melewati titik mendarat sampai server memberi tahu bahwa dia
+	-- membentur sesuatu. Yang dilempar dari atas panggung bisa jatuh jauh.
+	Debris:AddItem(part, if arcTotal ~= nil then lifetime + 3 else lifetime + 0.2)
 
 	local connection: RBXScriptConnection? = nil
 	connection = RunService.RenderStepped:Connect(function(dt: number)
@@ -973,7 +976,10 @@ local function onProjectileFired(payload: unknown)
 			return
 		end
 		travelled += speed * dt
-		if travelled >= distance then
+		-- Benda yang terbang lurus berhenti di ujung jaraknya. Yang
+		-- melambung tidak: yang menghentikannya adalah kabar `stop` dari
+		-- server, yang datang saat bolanya benar-benar membentur sesuatu.
+		if arcTotal == nil and travelled >= distance then
 			if connection ~= nil then
 				connection:Disconnect()
 			end

@@ -1893,3 +1893,49 @@ melempar musuh yang sudah merapat.
 
 Yang dipatok di test bukan cuma urutan "makin tinggi makin jauh", melainkan
 lantainya sendiri, karena itu yang rusak dua kali.
+
+## 4.az Lemparan jatuh ke lantai yang sebenarnya, bukan ke ketinggian pelempar
+
+PERUMPAMAAN DAFFA: kalau saya melempar apel sambil melompat, atau sambil
+berdiri di atas kursi, apelnya jatuh sampai LANTAI, bukan berhenti setinggi
+kaki saya.
+
+Itu persis yang salah, dan dua perbaikan sebelumnya (4.ax, 4.ay) tidak
+menyentuhnya sama sekali, karena keduanya mengubah JAUH lemparan sementara
+yang rusak TINGGINYA.
+
+Lintasan lemparan dihitung dari rumus murni: berangkat setinggi
+`LOB_START_HEIGHT` di atas tanah, melambung setinggi `apex`, lalu kembali ke
+nol. Rumus itu tidak tahu apa-apa tentang lantai. "Nol" di dalamnya berarti
+setinggi kaki PELEMPAR pada saat dia melempar, bukan setinggi lantai yang
+ada di bawah sana.
+
+Selama pemain berdiri di tanah datar keduanya kebetulan sama. Begitu dia
+melompat, atau berdiri di atas panggung, bomnya meledak di udara pada
+ketinggian kakinya sendiri. Dan karena arena ini penuh panggung, itu keadaan
+yang sering, bukan kasus pinggir.
+
+YANG BERUBAH
+
+Proyektil lemparan sekarang menyimpan `originY`, ketinggian tangan dalam
+koordinat dunia, jadi posisi dunianya benar-benar diketahui, bukan cuma
+posisinya relatif terhadap pelempar. Tiap frame server meraycast dari posisi
+frame lalu ke posisi sekarang. Benda pertama yang kena -- lantai, panggung,
+dinding, badan musuh -- adalah tempat bomnya meledak. Karakter pemain
+dikecualikan, semuanya, bukan cuma pelemparnya: granat yang meledak karena
+menyerempet bahu kawan satu tim bukan senjata, itu jebakan.
+
+`HitTest.lobHeight` karena itu tidak lagi menjepit `along` di `total`:
+lintasannya BOLEH turun melewati titik mendaratnya dan terus jatuh. Yang
+memutuskan kapan dia berhenti sekarang raycast, bukan rumus. Ada batas aman
+supaya bola yang entah bagaimana tidak menyentuh apa pun tidak terbang
+selamanya.
+
+Uji kena musuh ikut diperbaiki: tingginya diukur terhadap ketinggian MUSUH,
+bukan terhadap ketinggian pelempar.
+
+Dua tempat lain yang menggambar lintasan yang sama ikut menyesuaikan. Bola
+yang terlihat di client tidak lagi dihapus saat jarak datarnya habis,
+melainkan menunggu kabar `stop` dari server. Dan garis bidik menyusuri
+lintasannya ruas demi ruas dengan raycast, sehingga lingkaran ledakannya
+mendarat di lantai yang benar, bukan melayang setinggi kaki pemain.

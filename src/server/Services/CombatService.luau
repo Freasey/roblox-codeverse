@@ -103,9 +103,16 @@ type Projectile = {
 	-- tembok). Proyektil yang punya ini tidak melukai sambil lewat.
 	onImpact: ((Vector3) -> ())?,
 	visualId: number?,
-	-- Hanya untuk `lob`: lintasan melambungnya. `position.Y` diabaikan uji
-	-- kena; tingginya yang menentukan apakah bolanya lewat di atas musuh.
+	-- Hanya untuk `lob`: lintasan melambungnya. `position` menyimpan jejak
+	-- MENDATAR saja; tingginya dihitung dari lintasan ini terhadap `originY`.
 	arc: { total: number, reach: number, apex: number }?,
+	-- Hanya untuk `lob`: ketinggian tangan saat melempar, dalam koordinat
+	-- dunia. Tanpa ini tidak ada cara mengetahui di mana bolanya SEBENARNYA
+	-- berada, cuma seberapa tinggi dia dibanding pelemparnya.
+	originY: number?,
+	-- Hanya untuk `lob`: posisi dunia pada frame sebelumnya, pangkal raycast
+	-- frame ini.
+	lastWorld: Vector3?,
 }
 
 local projectiles: { Projectile } = {}
@@ -287,6 +294,30 @@ local function spawnProjectile(
 	})
 end
 
+-- Benda apa yang boleh menghentikan lemparan.
+--
+-- Karakter pemain dikecualikan, semuanya, bukan cuma pelemparnya: granat yang
+-- meledak karena menyerempet bahu kawan satu tim di depan pintu bukan senjata,
+-- itu jebakan. Musuh TIDAK dikecualikan -- mengenai badan musuh memang cara
+-- lemparan ini dimaksudkan berhenti.
+-- Satu objek params dipakai ulang, daftar pengecualiannya disegarkan sekali
+-- tiap frame. Membuatnya per proyektil per frame berarti sampah yang harus
+-- dipungut 60 kali sedetik demi isi yang sama persis.
+local lobRayParams = RaycastParams.new()
+lobRayParams.FilterType = Enum.RaycastFilterType.Exclude
+lobRayParams.IgnoreWater = true
+
+local function refreshLobRayParams()
+	local ignore: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character ~= nil then
+			table.insert(ignore, character)
+		end
+	end
+	lobRayParams.FilterDescendantsInstances = ignore
+end
+
 -- Satu langkah seluruh proyektil yang sedang terbang.
 --
 -- Disimulasikan di SERVER, bukan di client yang melempar. Kalau client yang
@@ -294,6 +325,8 @@ end
 -- damage: tidak ada bedanya antara "proyektilku mengenai tujuh musuh" yang
 -- jujur dan yang dikarang.
 local function stepProjectiles(dt: number)
+	refreshLobRayParams()
+
 	local index = #projectiles
 	while index >= 1 do
 		local projectile = projectiles[index]
@@ -312,18 +345,52 @@ local function stepProjectiles(dt: number)
 		local onImpact = projectile.onImpact
 		local arc = projectile.arc
 		if onImpact ~= nil and arc ~= nil then
-			local height = HitTest.lobHeight(
-				arc.reach - math.max(0, projectile.remaining),
-				arc.total,
-				Balance.LOB_START_HEIGHT,
-				arc.apex
-			)
-			local touches = #victims > 0 and height <= Balance.LOB_HIT_HEIGHT
-			if touches or projectile.remaining <= 0 then
+			local travelled = arc.reach - projectile.remaining
+			local rise = HitTest.lobHeight(travelled, arc.total, Balance.LOB_START_HEIGHT, arc.apex)
+				- Balance.LOB_START_HEIGHT
+			local baseY = projectile.originY or projectile.position.Y
+			local world = Vector3.new(projectile.position.X, baseY + rise, projectile.position.Z)
+
+			-- Musuh dihitung dari ketinggian MUSUH, bukan dari ketinggian
+			-- pelempar. `withinRadius` cuma mengukur jarak mendatar, jadi
+			-- tanpa pagar ini bola yang melambung tinggi di atas kepala musuh
+			-- tetap terhitung mengenainya.
+			local touches = false
+			for _, id in victims do
+				local target = EnemyService.getPosition(id)
+				if target == nil or world.Y - target.Y <= Balance.LOB_HIT_HEIGHT then
+					touches = true
+					break
+				end
+			end
+
+			-- Benda nyata yang menghadang: lantai, panggung, dinding, atau
+			-- badan musuh. Diraycast dari posisi frame lalu ke posisi
+			-- sekarang, bukan diraba ke bawah, supaya dinding yang ditembus
+			-- menyamping ikut tertangkap.
+			local blocked: Vector3? = nil
+			local previous = projectile.lastWorld
+			if previous ~= nil then
+				local segment = world - previous
+				if segment.Magnitude > 1e-3 then
+					local result = workspace:Raycast(previous, segment, lobRayParams)
+					if result ~= nil then
+						blocked = result.Position
+					end
+				end
+			end
+			projectile.lastWorld = world
+
+			-- Batas aman. Bola yang entah bagaimana tidak pernah menyentuh
+			-- apa pun -- celah di lantai, arena yang dimuat belum lengkap --
+			-- tidak boleh terbang selamanya sambil dihitung tiap frame.
+			local lost = travelled > arc.total * 2 + 50 or world.Y < -200
+
+			if touches or blocked ~= nil or lost then
 				table.remove(projectiles, index)
 				-- Bola yang terlihat harus berhenti di sini juga.
 				Remotes.Events.ProjectileFired:FireAllClients({ stop = projectile.visualId })
-				onImpact(projectile.position - Vector3.new(0, 1, 0))
+				onImpact(blocked or world)
 			end
 			index -= 1
 			continue
@@ -800,6 +867,7 @@ local function runLob(player: Player, ability: Abilities.Ability, direction: Vec
 
 		table.insert(projectiles, {
 			arc = { total = total, reach = reach, apex = apex },
+			originY = origin.Y,
 			ownerId = player.UserId,
 			position = origin,
 			direction = aim,

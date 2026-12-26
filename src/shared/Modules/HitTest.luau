@@ -184,11 +184,17 @@ end
 
 -- Tinggi benda yang dilempar di atas tanah setelah menempuh `along` dari
 -- `total` stud: berangkat setinggi `startHeight`, melambung, lalu mendarat.
+--
+-- `along` BOLEH melewati `total`, dan hasilnya lalu menjadi negatif. Itu
+-- disengaja: benda yang dilempar dari atas panggung atau sambil melompat
+-- tidak berhenti di ketinggian kaki pelemparnya, dia terus jatuh sampai
+-- menemukan lantai yang sebenarnya, dan lantai itu bisa jauh di bawah. Yang
+-- memutuskan kapan dia berhenti adalah raycast di server, bukan rumus ini.
 function HitTest.lobHeight(along: number, total: number, startHeight: number, apex: number): number
 	if total <= 0 then
 		return 0
 	end
-	local s = math.clamp(along / total, 0, 1)
+	local s = math.max(along / total, 0)
 	return startHeight * (1 - s) + 4 * apex * s * (1 - s)
 end
 

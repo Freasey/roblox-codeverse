@@ -10,6 +10,17 @@
 -- sendiri dengan rumus yang sama (`Lob.plan`). Musuh yang menghadang bisa
 -- membuat bomnya meledak sebelum titik yang ditunjuk; garisnya tidak meramal
 -- itu.
+--
+-- TEMPAT JATUH DICARI DENGAN RAYCAST, BUKAN DIHITUNG
+--
+-- Rumus lintasannya tidak tahu apa-apa soal lantai: dia cuma tahu berangkat
+-- setinggi tangan dan mendarat setinggi kaki pelempar. Itu benar selama
+-- pelempar berdiri di tanah datar, dan salah setiap kali dia melompat atau
+-- berdiri di atas panggung -- lingkarannya lalu melayang di udara setinggi
+-- kakinya sendiri, padahal bomnya jatuh sampai lantai di bawah.
+--
+-- Jadi garis ini menyusuri lintasannya ruas demi ruas dan berhenti di benda
+-- pertama yang kena, persis seperti yang dilakukan server.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,6 +39,15 @@ local AimGuideController = {}
 local DOTS = 18
 local DOT_SIZE = 0.35
 local FALLBACK_TINT = Color3.fromRGB(120, 220, 255)
+
+-- Sejauh apa lintasannya masih ditelusuri setelah melewati titik mendarat
+-- di tanah datar. Yang dilempar dari atas panggung tinggi perlu jatuh lebih
+-- jauh daripada jarak lemparnya sendiri sebelum menemukan lantai.
+local EXTRA_FALL = 180
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = true
 
 local localPlayer = Players.LocalPlayer
 local started = false
@@ -140,20 +160,60 @@ local function step()
 	container.Parent = camera
 
 	local tint = tintOf(weaponId)
+
+	-- Lintasannya ditelusuri sampai benda pertama yang kena. Karakter pemain
+	-- dikecualikan, kalau tidak ruas pertama selalu berhenti di badan sendiri.
+	local ignore: { Instance } = { container }
+	for _, player in Players:GetPlayers() do
+		local other = player.Character
+		if other ~= nil then
+			table.insert(ignore, other)
+		end
+	end
+	rayParams.FilterDescendantsInstances = ignore
+
+	local function at(along: number): Vector3
+		return origin + unit * along + Vector3.new(0, Lob.rise(plan, along), 0)
+	end
+
+	local spacing = plan.reach / DOTS
+	if spacing < 0.1 then
+		spacing = 0.1
+	end
+	local limit = plan.reach + EXTRA_FALL
+
+	local landing = at(limit)
+	local stopAt = limit
+	local previous = origin
+	local along = spacing
+	while along <= limit do
+		local point = at(along)
+		local segment = point - previous
+		if segment.Magnitude > 1e-3 then
+			local result = Workspace:Raycast(previous, segment, rayParams)
+			if result ~= nil then
+				landing = result.Position
+				stopAt = along - spacing + (result.Position - previous).Magnitude
+				break
+			end
+		end
+		previous = point
+		along += spacing
+	end
+
+	-- Titik-titiknya dibagi rata sampai tempat jatuh, bukan sampai ujung
+	-- lintasan: garis yang menembus lantai lalu muncul lagi di baliknya
+	-- menunjuk tempat yang tidak akan pernah kena.
 	for index, dot in dots do
-		local along = plan.reach * index / DOTS
-		dot.Position = origin + unit * along + Vector3.new(0, Lob.rise(plan, along), 0)
+		dot.Position = at(stopAt * index / DOTS)
 		dot.Color = tint
 	end
 
 	local disc = ring
 	if disc ~= nil then
 		local diameter = (shown.blastRadius or 6) * 2
-		local ground = origin + unit * plan.reach
-		-- Lingkarannya selalu di tanah, juga saat bomnya terpotong dinding.
-		local floorY = origin.Y + Lob.rise(plan, plan.total)
 		disc.Size = Vector3.new(0.2, diameter, diameter)
-		disc.CFrame = CFrame.new(ground.X, floorY + 0.15, ground.Z)
+		disc.CFrame = CFrame.new(landing.X, landing.Y + 0.15, landing.Z)
 			* CFrame.Angles(0, 0, math.rad(90))
 		disc.Color = tint
 	end
