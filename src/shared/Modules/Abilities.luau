@@ -791,10 +791,12 @@ local SETS: { [string]: Set } = {
 	-- patokan DPS yang berbeda (lihat "PENGECUALIAN KELUARGA GRANAT" di atas):
 	-- sekitar 50 DPS terhadap TIGA musuh, bukan terhadap satu.
 	--
-	-- Tiap lemparan punya `minDistance` yang jauh lebih besar daripada nol.
-	-- Itu bukan penyetelan, itu syarat: granat yang bisa dijatuhkan di kaki
-	-- sendiri menghapus seluruh kelemahan senjata area, yaitu bahwa dia tidak
-	-- berguna untuk musuh yang sudah sampai ke wajahmu.
+	-- Lemparan meledak di sentuhan pertama, musuh atau dinding, dan tidak
+	-- punya jarak minimum: musuh yang menempel pun kena, dan ledakannya tidak
+	-- melukai pemain. Dulu `minDistance` menjaga kelemahan senjata area (tidak
+	-- berguna untuk musuh di depan wajah). Kelemahan itu sekarang tidak ada.
+	-- Kalau terasa terlalu kuat saat dimainkan, pilihannya jarak aktif: granat
+	-- baru bisa meledak sesudah menempuh sekian stud.
 	-- ======================================================================
 
 	-- FORK BOMB — bentuk dasar keluarga Granat, dipakai wave 1 sampai 4.
