@@ -133,7 +133,7 @@ local function step()
 	local unit = flat.Unit
 	-- Sama dengan titik berangkat di server.
 	local origin = root.Position + Vector3.new(0, 1, 0)
-	local plan = Lob.plan(origin.X, origin.Z, look.X, look.Y, look.Z)
+	local plan = Lob.plan(origin.X, origin.Z, look.X, look.Z)
 
 	local container = folder or build()
 	folder = container

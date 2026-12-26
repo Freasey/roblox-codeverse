@@ -8,8 +8,8 @@
 -- rate limit server sendiri.
 --
 -- Satu pengiriman ulang berkala tetap ada (`REFRESH_INTERVAL`), sebagai jaring
--- pengaman kalau satu paket niat hilang. Tanpa itu, satu paket "walk" yang
--- hilang akan meninggalkan pemain berlari sampai dia menekan tombol lain.
+-- pengaman kalau satu paket niat hilang. Tanpa itu, satu paket "sprint" yang
+-- hilang akan meninggalkan pemain jongkok sampai dia menekan tombol lain.
 --
 -- FILE INI TIDAK MENGGAMBAR APA PUN LAGI DI LAYAR BAWAH.
 --
@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local MoveRules = require(ReplicatedStorage.Shared.Modules.MoveRules)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UiKit = require(script.Parent.Parent.Common.UiKit)
 
@@ -38,7 +39,6 @@ local started = false
 
 local REFRESH_INTERVAL = 0.5
 
-local sprintHeld = false
 local crouchOn = false
 local lastSent = ""
 local lastSentAt = 0
@@ -53,27 +53,19 @@ local function send(intent: string, force: boolean)
 	Remotes.Events.MoveIntent:FireServer(intent)
 end
 
--- Jongkok menang atas sprint kalau dua-duanya aktif.
---
--- Harus ada yang menang, dan jongkok dipilih karena dia yang DISENGAJA: sprint
--- menyala hanya selama tombolnya ditahan, sementara jongkok adalah saklar yang
--- sudah ditekan pemain dan dia berhak menganggapnya masih menyala. Kalau
--- sprint yang menang, menahan Shift akan diam-diam membatalkan jongkok tanpa
--- mematikan saklarnya, dan pemain melepas Shift lalu mendapati dirinya jongkok
--- lagi entah kenapa.
+-- Niat yang berlaku sekarang. Tinggal dua, sejak berlari jadi sikap bawaan
+-- yang gratis dan Shift dicabut: jongkok kalau saklarnya menyala, kalau tidak
+-- berlari.
 local function currentIntent(): string
 	if crouchOn then
 		return "crouch"
 	end
-	if sprintHeld then
-		return "sprint"
-	end
-	return "walk"
+	return MoveRules.DEFAULT_STANCE
 end
 
 -- Tombol layar sentuh. Dibuat hanya kalau perangkatnya memang menyentuh dan
 -- tidak punya keyboard: menampilkan tombol di PC akan menutupi arena tanpa
--- guna, dan pemain PC sudah punya Shift, C, dan Q.
+-- guna, dan pemain PC sudah punya C dan Q.
 local function buildTouchButtons()
 	if not UserInputService.TouchEnabled or UserInputService.KeyboardEnabled then
 		return
@@ -81,17 +73,6 @@ local function buildTouchButtons()
 
 	local gui = UiKit.screenGui("StanceTouch", 5)
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
-
-	local sprint =
-		UiKit.button(gui, "Sprint", UDim2.new(1, -190, 1, -190), UDim2.fromOffset(84, 44), "LARI")
-	sprint.MouseButton1Down:Connect(function()
-		sprintHeld = true
-		send(currentIntent(), true)
-	end)
-	sprint.MouseButton1Up:Connect(function()
-		sprintHeld = false
-		send(currentIntent(), true)
-	end)
 
 	local crouch = UiKit.button(
 		gui,
@@ -124,21 +105,11 @@ function StanceController.start()
 		if processed then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
-			sprintHeld = true
-			send(currentIntent(), true)
-		elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.LeftControl then
+		if input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.LeftControl then
 			crouchOn = not crouchOn
 			send(currentIntent(), true)
 		elseif input.KeyCode == Enum.KeyCode.Q then
 			Remotes.Events.MoveIntent:FireServer("dash")
-		end
-	end)
-
-	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
-			sprintHeld = false
-			send(currentIntent(), true)
 		end
 	end)
 
@@ -148,8 +119,7 @@ function StanceController.start()
 	-- jongkoknya macet.
 	localPlayer.CharacterAdded:Connect(function()
 		crouchOn = false
-		sprintHeld = false
-		send("walk", true)
+		send(MoveRules.DEFAULT_STANCE, true)
 	end)
 
 	-- Niat dikirim tiap frame, tapi `send` sendiri yang menyaring: dia cuma

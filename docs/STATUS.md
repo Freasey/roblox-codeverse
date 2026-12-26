@@ -1822,3 +1822,57 @@ suatu hari, dan yang pertama terpotong biasanya yang paling panjang.
 
 Satu teks basi ikut dibetulkan di sini: state Intermission di HudController
 masih berbunyi "toko buka", padahal Toko Match dicabut pada 25 Desember 2026.
+
+## 4.ax Lari jadi gratis, dash jadi jauh, lemparan berhenti jatuh di kaki
+
+TIGA KELUHAN PLAYTEST 26 DESEMBER 2026, DAN KETIGANYA SOAL ANGKA YANG
+MENGHUKUM PEMAIN KARENA BERMAIN BENAR.
+
+1. SHIFT DICABUT, PEMAIN SELALU BERLARI
+
+Versi pertama memberi tiga sikap yang saling tukar lewat stamina. Di atas
+kertas itu membuat gerak jadi keputusan. Di dalam permainan tidak: berjalan
+tidak pernah punya alasan selain menunggu stamina pulih, dan "menunggu" bukan
+keputusan, itu jeda. Yang tersisa cuma satu tombol yang harus ditahan terus
+menerus supaya kecepatannya normal.
+
+Sikap `walk` dicabut. Tinggal dua sikap, lari (bawaan, 25 stud/detik, gratis)
+dan jongkok, dan stamina tinggal punya satu pembeli, yaitu dash.
+`resolveStance` karena itu tidak lagi menerima stamina, dan `stepStamina`
+tidak lagi menerima `moving` -- keduanya hanya dipakai sprint.
+
+Nama `sprint` sengaja dipertahankan untuk sikap bawaan. Nama itu sudah dipakai
+pose badan, FOV kamera, dan atribut yang direplikasi ke client lain.
+
+Satu akibat yang perlu diurus: FOV kamera dulu melebar selama sprint, dan
+sprint sekarang berlaku hampir sepanjang match. FOV yang melebar terus berhenti
+terbaca sebagai kecepatan. Pelebarannya sekarang disimpan untuk dash, dan saat
+berlari hanya muncul di atas 20 stud/detik.
+
+2. DASH DIPASANG ULANG TIAP FRAME
+
+Dash terasa seperti tersandung, dan sebabnya bukan angkanya. Humanoid punya
+pengendali gerak sendiri yang menarik kecepatan badan kembali ke `WalkSpeed`
+secepat mungkin, jadi satu suntikan kecepatan di awal dash habis dalam
+beberapa frame. Yang dijanjikan 14 stud, yang sampai ke pemain seperempatnya.
+Memperbesar angkanya saja tidak menyembuhkan, karena yang hilang bukan
+besarnya melainkan waktunya.
+
+Dorongannya sekarang dipasang ulang tiap frame selama dash berlangsung, dan
+angkanya naik ke 92 stud/detik selama 0,32 detik, sekitar 29 stud. Biayanya
+ikut naik ke 30 supaya dash tidak jadi cara berjalan yang lebih cepat.
+
+3. LEMPARAN TIDAK LAGI MENGIKUTI SUDUT BIDIK
+
+Jauh lemparan Granat dipetakan dari sudut kamera: menunduk melempar pendek,
+mendongak melempar jauh. Yang terjadi di tangan pemain adalah bom yang jatuh
+di kakinya sendiri, karena saat bertarung orang melihat ke arah musuh yang di
+depan dan agak di bawah, bukan ke langit. Senjata yang meledak di kaki
+pemiliknya setiap kali dipakai dengan benar bukan senjata yang sulit, dia
+senjata yang rusak.
+
+Sekarang lemparannya selalu sejauh `Balance.LOB_DISTANCE`, dan yang
+menghentikannya adalah benda: musuh yang dihantam di tengah jalan, atau
+dinding. Pemain membidik ARAH, bukan jarak. `HitTest.lobDistance` ikut dihapus
+karena tidak ada lagi yang memanggilnya, dan garis bidik di client mengikuti
+sendiri karena dia memakai `Lob.plan` yang sama.

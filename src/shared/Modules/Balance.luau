@@ -100,10 +100,19 @@ Balance.RANGED_RADIUS = 5 -- radius silinder di sekitar garis bidik
 --- Lemparan melambung (semua kemampuan `lob`). Jauhnya mengikuti sudut bidik
 --- kamera: LOW_PITCH derajat ke bawah jatuh di dekat kaki, HIGH_PITCH ke atas
 --- jatuh di jarak terjauh.
-Balance.LOB_MIN_DISTANCE = 4
-Balance.LOB_MAX_DISTANCE = 70
-Balance.LOB_LOW_PITCH = -50
-Balance.LOB_HIGH_PITCH = 10
+-- Jauh lemparan, dan dia TIDAK mengikuti sudut bidik.
+--
+-- Versi pertama memetakan sudut kamera ke jarak: menunduk melempar pendek,
+-- mendongak melempar jauh. Yang terjadi di tangan pemain adalah bom yang
+-- jatuh di kakinya sendiri, karena saat bertarung orang melihat ke arah
+-- musuh yang di depan dan agak di bawah, bukan ke langit. Senjata yang
+-- meledak di kaki pemiliknya setiap kali dipakai dengan benar bukan senjata
+-- yang sulit, dia senjata yang rusak.
+--
+-- Sekarang lemparannya selalu sejauh ini, dan yang menghentikannya adalah
+-- benda: musuh yang dihantam di tengah jalan, atau dinding. Pemain membidik
+-- ARAH, bukan jarak.
+Balance.LOB_DISTANCE = 70
 Balance.LOB_APEX_RATIO = 0.25 -- tinggi lambungan dibanding jauhnya
 Balance.LOB_APEX_MAX = 14
 Balance.LOB_START_HEIGHT = 4 -- tangan, diukur dari tanah

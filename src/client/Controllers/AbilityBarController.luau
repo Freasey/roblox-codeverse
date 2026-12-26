@@ -11,13 +11,16 @@
 -- -- terlihat jelas di tangkapan layar playtest 26 Desember 2026: tulisan
 -- "Shift lari" tercetak menembus kartu "Ayun Lebar".
 --
+-- Shift sendiri sudah tidak ada lagi di strip itu: berlari jadi gratis dan
+-- otomatis pada hari yang sama, jadi yang tersisa WASD, C, Q, dan Space.
+--
 -- Tata letak yang bertindihan tidak bisa diperbaiki dengan menggeser salah
 -- satunya beberapa piksel, karena yang satu tidak pernah tahu kapan yang lain
 -- berubah tinggi. Jadi sekarang SATU file memegang seluruh tumpukan bawah dan
 -- menyusunnya dari satu bingkai induk: tiga baris, tingginya dijumlahkan di
 -- satu tempat, dan tidak ada yang bisa menabrak siapa pun.
 --
--- `StanceController` tinggal mengurus input: Shift, C, Q, dan tombol sentuh.
+-- `StanceController` tinggal mengurus input: C, Q, dan tombol sentuh.
 --
 -- COOLDOWN DIHITUNG DI CLIENT, DIMULAI OLEH SERVER
 --
@@ -126,11 +129,6 @@ local PILL_DEFS: { { key: string, text: string, codes: { Enum.KeyCode } } } = {
 		key = "WASD",
 		text = "Gerak",
 		codes = { Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D },
-	},
-	{
-		key = "Shift",
-		text = "Lari",
-		codes = { Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift },
 	},
 	{
 		key = "C",

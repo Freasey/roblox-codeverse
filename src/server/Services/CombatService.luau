@@ -784,7 +784,7 @@ local function runLob(player: Player, ability: Abilities.Ability, direction: Vec
 		local aim = flatAim(direction, rootPart)
 		local origin = rootPart.Position + Vector3.new(0, 1, 0)
 		-- Rumus yang sama dengan garis bidik di client.
-		local plan = Lob.plan(origin.X, origin.Z, direction.X, direction.Y, direction.Z)
+		local plan = Lob.plan(origin.X, origin.Z, direction.X, direction.Z)
 		local total, reach, apex = plan.total, plan.reach, plan.apex
 		nextVisualId += 1
 

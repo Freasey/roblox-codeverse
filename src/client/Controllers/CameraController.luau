@@ -167,10 +167,15 @@ local function update(dt: number)
 	humanoid.CameraOffset = currentOffset + shakeOffset
 
 	-- ------------------------------------------------------------------- FOV
+	-- Sejak berlari jadi sikap bawaan yang gratis, "sedang sprint" bukan lagi
+	-- kabar: itu keadaan pemain hampir sepanjang match. FOV yang melebar terus
+	-- menerus berhenti terbaca sebagai kecepatan, dia cuma jadi sudut pandang
+	-- yang baru. Jadi pelebarannya sekarang disimpan untuk dash, dan sisanya
+	-- cuma sedikit, hanya saat benar-benar berlari kencang.
 	local targetFov = BASE_FOV
 	if dashing then
 		targetFov = DASH_FOV
-	elseif stance == "sprint" and flat.Magnitude > 4 then
+	elseif stance ~= "crouch" and flat.Magnitude > 20 then
 		targetFov = SPRINT_FOV
 	end
 

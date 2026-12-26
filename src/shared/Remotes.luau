@@ -68,10 +68,10 @@ local EVENT_NAMES = {
 
 	-- Gerak (Soal 4)
 	--
-	-- Payload-nya satu STRING niat ("walk"/"sprint"/"crouch"/"dash"), bukan
-	-- kecepatan dan bukan vektor. Alasannya sama dengan `Attack`: client boleh
+	-- Payload-nya satu STRING niat ("sprint"/"crouch"/"dash"), bukan kecepatan
+	-- dan bukan vektor. Alasannya sama dengan `Attack`: client boleh
 	-- mengatakan apa yang DIINGINKAN pemain, tidak pernah apa yang terjadi.
-	-- Client yang dimodifikasi hanya bisa meminta sprint, dan server yang
+	-- Client yang dimodifikasi hanya bisa meminta dash, dan server yang
 	-- memutuskan apakah staminanya cukup. Arah dash pun dibaca server dari
 	-- `Humanoid.MoveDirection`, bukan dikirim client, kalau dikirim, dash
 	-- bisa dipakai menembus dinding dengan arah karangan.

@@ -44,10 +44,16 @@ table.insert(cases, {
 })
 
 table.insert(cases, {
-	name = "jongkok lebih lambat daripada jalan, sprint lebih cepat",
+	name = "jongkok lebih lambat daripada sikap bawaan",
 	run = function()
-		assert(MoveRules.SPEEDS.crouch < MoveRules.SPEEDS.walk, "jongkok harus lebih lambat")
-		assert(MoveRules.SPEEDS.sprint > MoveRules.SPEEDS.walk, "sprint harus lebih cepat")
+		assert(
+			MoveRules.SPEEDS.crouch < MoveRules.SPEEDS[MoveRules.DEFAULT_STANCE],
+			"jongkok harus lebih lambat"
+		)
+		assert(
+			MoveRules.SPEEDS[MoveRules.DEFAULT_STANCE] ~= nil,
+			"sikap bawaan harus punya kecepatan"
+		)
 	end,
 })
 
@@ -64,28 +70,36 @@ table.insert(cases, {
 })
 
 table.insert(cases, {
-	name = "jongkok memulihkan stamina lebih cepat daripada berjalan",
+	name = "jongkok memulihkan stamina lebih cepat daripada berlari",
 	run = function()
 		-- Kalau tidak, tidak ada satu pun alasan untuk menekan tombol jongkok,
 		-- dan sikap yang diminta Soal 4 jadi tombol yang cuma memperlambat.
-		local crouched = MoveRules.stepStamina(0, "crouch", false, 1)
-		local walked = MoveRules.stepStamina(0, "walk", false, 1)
-		assert(crouched > walked, string.format("jongkok %f, jalan %f", crouched, walked))
+		-- Ini satu-satunya alasan jongkok masih ada sejak berlari jadi gratis.
+		local crouched = MoveRules.stepStamina(0, "crouch", 1)
+		local ran = MoveRules.stepStamina(0, MoveRules.DEFAULT_STANCE, 1)
+		assert(crouched > ran, string.format("jongkok %f, lari %f", crouched, ran))
 	end,
 })
 
 table.insert(cases, {
-	name = "ambang sprint dan biaya dash keduanya bisa dicapai",
+	name = "biaya dash bisa dibayar dari stamina penuh",
 	run = function()
-		-- Keduanya kesalahan yang sama bentuknya: angka yang sah sendirian
-		-- tapi menjadikan satu tombol mustahil ditekan. Gejalanya terbaca
-		-- sebagai tombol rusak, bukan sebagai angka salah, jadi yang dicari
-		-- orang pertama kali adalah input-nya.
-		assert(
-			MoveRules.SPRINT_START_STAMINA <= MoveRules.MAX_STAMINA,
-			"ambang mulai sprint di atas stamina penuh"
-		)
+		-- Angka yang sah sendirian tapi menjadikan satu tombol mustahil
+		-- ditekan. Gejalanya terbaca sebagai tombol rusak, bukan sebagai angka
+		-- salah, jadi yang dicari orang pertama kali adalah input-nya.
 		assert(MoveRules.DASH_COST <= MoveRules.MAX_STAMINA, "dash lebih mahal dari stamina penuh")
+	end,
+})
+
+table.insert(cases, {
+	name = "dash benar-benar memindahkan badan lebih jauh daripada berlari",
+	run = function()
+		-- Dash yang jaraknya setara berlari bukan gerakan menghindar, dia cuma
+		-- animasi. Pernah terjadi: 64 stud/detik selama 0,22 detik, sementara
+		-- berlari sendiri sudah 25.
+		local dash = MoveRules.DASH_SPEED * MoveRules.DASH_DURATION
+		local run = MoveRules.SPEEDS[MoveRules.DEFAULT_STANCE] * MoveRules.DASH_DURATION
+		assert(dash >= run * 2, string.format("dash %.1f stud, lari %.1f stud", dash, run))
 	end,
 })
 
@@ -94,9 +108,8 @@ table.insert(cases, {
 -- --------------------------------------------------------------------------
 
 table.insert(cases, {
-	name = "isStance menerima ketiga nama sikap",
+	name = "isStance menerima kedua nama sikap",
 	run = function()
-		assert(MoveRules.isStance("walk"), "walk harus diterima")
 		assert(MoveRules.isStance("sprint"), "sprint harus diterima")
 		assert(MoveRules.isStance("crouch"), "crouch harus diterima")
 	end,
@@ -126,6 +139,7 @@ table.insert(cases, {
 		assert(not MoveRules.isStance("sprintt"), "salah ketik harus ditolak")
 		assert(not MoveRules.isStance("Sprint"), "beda huruf besar harus ditolak")
 		assert(not MoveRules.isStance("run"), "nama state animasi bukan nama sikap")
+		assert(not MoveRules.isStance("walk"), "sikap jalan sudah dicabut")
 	end,
 })
 
@@ -142,66 +156,26 @@ table.insert(cases, {
 })
 
 -- --------------------------------------------------------------------------
--- resolveStance: histeresis sprint
+-- resolveStance
 -- --------------------------------------------------------------------------
 
 table.insert(cases, {
-	name = "resolveStance menjatuhkan nama tak dikenal ke walk",
+	name = "resolveStance menjatuhkan nama tak dikenal ke sikap bawaan",
 	run = function()
-		assert(MoveRules.resolveStance("terbang", 100, false) == "walk", "tak dikenal -> walk")
+		assert(MoveRules.resolveStance("terbang") == MoveRules.DEFAULT_STANCE, "tak dikenal")
+		assert(MoveRules.resolveStance("") == MoveRules.DEFAULT_STANCE, "kosong")
+		assert(MoveRules.resolveStance("walk") == MoveRules.DEFAULT_STANCE, "sikap yang dicabut")
 	end,
 })
 
 table.insert(cases, {
-	name = "sprint ditolak saat stamina nol, walau sedang sprint",
+	name = "sikap tidak lagi pernah ditahan stamina",
 	run = function()
-		assert(MoveRules.resolveStance("sprint", 0, true) == "walk", "stamina nol harus memutus")
-		assert(MoveRules.resolveStance("sprint", 0, false) == "walk", "stamina nol harus memutus")
-	end,
-})
-
-table.insert(cases, {
-	name = "MEMULAI sprint butuh ambang, MELANJUTKAN tidak",
-	run = function()
-		-- Ini inti histeresisnya, dan satu-satunya test di berkas ini yang
-		-- kalau dihapus gejalanya langsung terlihat di layar: kalau kedua
-		-- ambangnya sama, pemain yang staminanya menipis berganti sprint/walk
-		-- puluhan kali per detik — satu frame regen menaikkannya melewati
-		-- ambang, satu frame drain menjatuhkannya lagi. Yang terlihat bukan
-		-- "sprint mati", melainkan kecepatan DAN animasi yang berkedip.
-		local justBelow = MoveRules.SPRINT_START_STAMINA - 1
-
-		assert(
-			MoveRules.resolveStance("sprint", justBelow, false) == "walk",
-			"di bawah ambang, sprint tidak boleh MULAI"
-		)
-		assert(
-			MoveRules.resolveStance("sprint", justBelow, true) == "sprint",
-			"di bawah ambang, sprint yang sudah jalan harus LANJUT"
-		)
-	end,
-})
-
-table.insert(cases, {
-	name = "tepat di ambang, sprint boleh mulai",
-	run = function()
-		-- Perbandingannya `<`, bukan `<=`. Dipatok supaya tidak diam-diam
-		-- berubah jadi `<=` saat seseorang merapikan: pergeseran satu satuan
-		-- di sini tidak terlihat sama sekali di playtest.
-		assert(
-			MoveRules.resolveStance("sprint", MoveRules.SPRINT_START_STAMINA, false) == "sprint",
-			"tepat di ambang harus boleh mulai"
-		)
-	end,
-})
-
-table.insert(cases, {
-	name = "jongkok dan jalan tidak pernah ditahan stamina",
-	run = function()
-		-- Jongkok adalah cara memulihkan tenaga. Kalau dia ikut menuntut
-		-- stamina, pemain yang kehabisan tenaga tidak punya jalan keluar.
-		assert(MoveRules.resolveStance("crouch", 0, false) == "crouch", "jongkok selalu boleh")
-		assert(MoveRules.resolveStance("walk", 0, false) == "walk", "jalan selalu boleh")
+		-- Dulu sprint putus saat stamina habis, dan pemain melambat di tengah
+		-- kepungan justru pada saat dia paling perlu lari. Sejak 26 Desember
+		-- 2026 stamina tidak menyentuh sikap sama sekali, cuma dash.
+		assert(MoveRules.resolveStance("crouch") == "crouch", "jongkok selalu boleh")
+		assert(MoveRules.resolveStance("sprint") == "sprint", "lari selalu boleh")
 	end,
 })
 
@@ -211,23 +185,17 @@ table.insert(cases, {
 		-- `MovementService` menulis hasil fungsi ini apa adanya ke atribut
 		-- `Stance`, dan dari situ dia dibaca animator di setiap client. Satu
 		-- nilai balik yang tidak ada di SPEEDS berarti pemain yang diam-diam
-		-- berjalan dengan kecepatan `walk` padahal atributnya bukan `walk`.
-		local requests = { "walk", "sprint", "crouch", "terbang", "", "run" }
-		local staminas = { 0, 1, MoveRules.SPRINT_START_STAMINA, MoveRules.MAX_STAMINA }
-		for _, requested in requests do
-			for _, stamina in staminas do
-				for _, sprinting in { true, false } do
-					local resolved = MoveRules.resolveStance(requested, stamina, sprinting)
-					assert(
-						MoveRules.SPEEDS[resolved] ~= nil,
-						string.format("resolveStance mengembalikan %q", resolved)
-					)
-					assert(
-						MoveRules.JUMP_HEIGHTS[resolved] ~= nil,
-						string.format("sikap balik %q tidak punya tinggi lompat", resolved)
-					)
-				end
-			end
+		-- berlari dengan kecepatan bawaan padahal atributnya bukan nama sikap.
+		for _, requested in { "walk", "sprint", "crouch", "terbang", "", "run" } do
+			local resolved = MoveRules.resolveStance(requested)
+			assert(
+				MoveRules.SPEEDS[resolved] ~= nil,
+				string.format("resolveStance mengembalikan %q", resolved)
+			)
+			assert(
+				MoveRules.JUMP_HEIGHTS[resolved] ~= nil,
+				string.format("sikap balik %q tidak punya tinggi lompat", resolved)
+			)
 		end
 	end,
 })
@@ -237,51 +205,38 @@ table.insert(cases, {
 -- --------------------------------------------------------------------------
 
 table.insert(cases, {
-	name = "sprint sambil bergerak menguras",
+	name = "berlari TIDAK lagi menguras stamina, dia memulihkannya",
 	run = function()
-		local after = MoveRules.stepStamina(100, "sprint", true, 1)
+		-- Inti perubahan 26 Desember 2026. Kalau lari kembali menguras,
+		-- pemain akan kehabisan tenaga tanpa pernah menekan tombol apa pun,
+		-- karena sekarang tidak ada cara untuk tidak berlari.
+		local after = MoveRules.stepStamina(50, MoveRules.DEFAULT_STANCE, 1)
 		assert(
-			math.abs(after - (100 - MoveRules.SPRINT_DRAIN)) < 1e-6,
-			string.format("stamina jadi %f", after)
+			math.abs(after - (50 + MoveRules.RUN_REGEN)) < 1e-6,
+			string.format("berlari satu detik jadi %f, harusnya pulih", after)
 		)
 	end,
 })
 
 table.insert(cases, {
-	name = "sprint DI TEMPAT tidak menguras, dia memulihkan seperti berjalan",
+	name = "jongkok memulihkan lebih deras",
 	run = function()
-		-- Pemain yang lupa melepas Shift sambil berdiri diam tidak boleh
-		-- kehilangan tenaga: dia tidak punya cara menyadari sebabnya.
-		local after = MoveRules.stepStamina(50, "sprint", false, 1)
-		assert(
-			math.abs(after - (50 + MoveRules.WALK_REGEN)) < 1e-6,
-			string.format("sprint di tempat jadi %f, harusnya pulih seperti jalan", after)
-		)
-	end,
-})
-
-table.insert(cases, {
-	name = "jongkok memulihkan walau sedang bergerak",
-	run = function()
-		-- `moving` hanya dipakai sprint. Jongkok sambil mundur dari kepungan
-		-- adalah justru cara yang dimaksud untuk memulihkan tenaga.
-		local after = MoveRules.stepStamina(0, "crouch", true, 1)
+		local after = MoveRules.stepStamina(0, "crouch", 1)
 		assert(
 			math.abs(after - MoveRules.CROUCH_REGEN) < 1e-6,
-			string.format("jongkok bergerak jadi %f", after)
+			string.format("jongkok jadi %f", after)
 		)
 	end,
 })
 
 table.insert(cases, {
-	name = "stamina tidak pernah melewati batas, di kedua ujung",
+	name = "stamina tidak pernah melewati batas atas",
 	run = function()
 		-- dt besar bukan karangan: satu frame yang tersendat (server lag
 		-- spike, Studio yang baru selesai compile) benar-benar mengirim dt
-		-- sebesar ini, dan tanpa clamp bar stamina jadi negatif atau melebihi
-		-- lebar panelnya.
-		assert(MoveRules.stepStamina(100, "walk", false, 10) == MoveRules.MAX_STAMINA, "atas")
-		assert(MoveRules.stepStamina(1, "sprint", true, 10) == 0, "bawah")
+		-- sebesar ini, dan tanpa clamp bar stamina melebihi lebar panelnya.
+		assert(MoveRules.stepStamina(100, "sprint", 10) == MoveRules.MAX_STAMINA, "lari")
+		assert(MoveRules.stepStamina(100, "crouch", 10) == MoveRules.MAX_STAMINA, "jongkok")
 	end,
 })
 
@@ -289,9 +244,9 @@ table.insert(cases, {
 	name = "dt nol tidak mengubah apa pun",
 	run = function()
 		-- Heartbeat bisa mengirim dt nol pada frame pertama.
-		for _, stance in { "walk", "sprint", "crouch" } do
+		for _, stance in { "sprint", "crouch" } do
 			assert(
-				MoveRules.stepStamina(42, stance, true, 0) == 42,
+				MoveRules.stepStamina(42, stance, 0) == 42,
 				string.format("sikap %s mengubah stamina pada dt nol", stance)
 			)
 		end
@@ -299,18 +254,20 @@ table.insert(cases, {
 })
 
 table.insert(cases, {
-	name = "sprint penuh bertahan cukup lama untuk menyeberangi arena",
+	name = "stamina kosong pulih cukup cepat untuk dash berikutnya",
 	run = function()
 		-- Diuji sebagai LANGKAH, bukan sebagai pembagian, supaya yang
-		-- dibuktikan jalur yang benar-benar dipakai server tiap frame.
-		local stamina = MoveRules.MAX_STAMINA
+		-- dibuktikan jalur yang benar-benar dipakai server tiap frame. Kalau
+		-- pemulihannya terlalu lambat, dash hilang dari permainan beberapa
+		-- detik setelah wave dimulai dan tidak pernah kembali.
+		local stamina = 0
 		local elapsed = 0
 		local dt = 1 / 60
-		while stamina > 0 and elapsed < 30 do
-			stamina = MoveRules.stepStamina(stamina, "sprint", true, dt)
+		while stamina < MoveRules.DASH_COST and elapsed < 30 do
+			stamina = MoveRules.stepStamina(stamina, MoveRules.DEFAULT_STANCE, dt)
 			elapsed += dt
 		end
-		assert(elapsed >= 4, string.format("sprint cuma bertahan %.1f detik", elapsed))
+		assert(elapsed <= 4, string.format("menunggu dash %.1f detik sambil berlari", elapsed))
 	end,
 })
 

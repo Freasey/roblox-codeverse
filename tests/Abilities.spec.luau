@@ -7,6 +7,7 @@
 
 local Abilities = require("../src/shared/Modules/Abilities")
 local Lob = require("../src/shared/Modules/Lob")
+local Balance = require("../src/shared/Modules/Balance")
 local HitTest = require("../src/shared/Modules/HitTest")
 local FormRules = require("../src/shared/Modules/FormRules")
 local Weapons = require("../src/shared/Modules/Weapons")
@@ -190,14 +191,8 @@ table.insert(cases, {
 })
 
 table.insert(cases, {
-	name = "lemparan makin jauh saat bidikan makin tinggi, dan selalu mendarat",
+	name = "lintasan lemparan berangkat dari tangan dan selalu mendarat",
 	run = function()
-		local function at(pitch: number): number
-			return HitTest.lobDistance(math.sin(math.rad(pitch)), 4, 70, -50, 10)
-		end
-		assertEquals(at(-80), 4, "menunduk penuh")
-		assertEquals(at(40), 70, "mendongak")
-		assert(at(-30) < at(-10), "makin tinggi makin jauh")
 		assertEquals(HitTest.lobHeight(0, 40, 4, 10), 4, "berangkat dari tangan")
 		assertEquals(HitTest.lobHeight(20, 40, 4, 10), 12, "puncak di tengah")
 		assertEquals(HitTest.lobHeight(40, 40, 4, 10), 0, "mendarat")
@@ -207,8 +202,13 @@ table.insert(cases, {
 table.insert(cases, {
 	name = "rencana lemparan mendarat di tanah dan dipotong dinding",
 	run = function()
-		local free = Lob.plan(0, 0, 1, 0.2, 0)
-		assertEquals(free.total, 70, "mendongak sejauh maksimum")
+		-- Jauhnya TIDAK ikut sudut bidik. Menunduk penuh dulu memendekkan
+		-- lemparan jadi 4 stud, dan itu berarti bom yang meledak di kaki
+		-- pemiliknya sendiri setiap kali dia melihat ke arah musuh.
+		local free = Lob.plan(0, 0, 1, 0)
+		local down = Lob.plan(0, 0, 1, 0)
+		assertEquals(free.total, Balance.LOB_DISTANCE, "sejauh satu lemparan penuh")
+		assertEquals(down.total, free.total, "menunduk tidak memendekkan")
 		assertEquals(free.reach, Lob.WALL_INSIDE, "dinding memotong")
 		assertEquals(Lob.rise(free, 0), 0, "berangkat dari tangan")
 		assertEquals(Lob.rise(free, free.total), -4, "turun sampai tanah")

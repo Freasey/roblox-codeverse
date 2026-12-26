@@ -33,6 +33,9 @@ type Entry = {
 	stamina: number,
 	lastDashAt: number,
 	dashUntil: number,
+	-- Arah dash yang sedang berjalan. Disimpan karena dorongannya DIPASANG
+	-- ULANG tiap frame selama dash berlangsung, bukan sekali di awal.
+	dashDirection: Vector3,
 }
 
 local entries: { [number]: Entry } = {}
@@ -73,11 +76,12 @@ local ATTRIBUTE_INTERVAL = 0.1
 
 local function newEntry(): Entry
 	return {
-		stance = "walk",
-		requested = "walk",
+		stance = MoveRules.DEFAULT_STANCE,
+		requested = MoveRules.DEFAULT_STANCE,
 		stamina = MoveRules.MAX_STAMINA,
 		lastDashAt = -math.huge,
 		dashUntil = 0,
+		dashDirection = Vector3.zero,
 	}
 end
 
@@ -112,6 +116,22 @@ end
 -- pemain yang dash saat melompat langsung membeku di udara lalu jatuh lurus;
 -- menimpanya dengan nilai positif menjadikan dash sebagai lompatan kedua tak
 -- terbatas yang bisa dipakai memanjat keluar arena.
+-- KENAPA DORONGANNYA DIPASANG ULANG TIAP FRAME
+--
+-- Humanoid punya pengendali gerak sendiri, dan dia menarik kecepatan badan
+-- kembali ke `WalkSpeed` secepat mungkin. Satu suntikan kecepatan di awal
+-- dash karena itu habis dalam beberapa frame, dan jarak yang benar-benar
+-- ditempuh jauh lebih pendek daripada kecepatan dikali durasi.
+--
+-- Itu sebabnya dash terasa seperti tersandung: angkanya menjanjikan 20 stud,
+-- yang sampai ke pemain cuma sekitar seperempatnya. Memperbesar angkanya saja
+-- tidak menyembuhkan, karena yang hilang bukan besarnya, melainkan waktunya.
+local function pushDash(root: BasePart, flat: Vector3)
+	local velocity = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity =
+		Vector3.new(flat.X * MoveRules.DASH_SPEED, velocity.Y, flat.Z * MoveRules.DASH_SPEED)
+end
+
 local function applyDash(player: Player, entry: Entry, now: number): boolean
 	local humanoid, root = characterParts(player)
 	if humanoid == nil or root == nil then
@@ -136,10 +156,9 @@ local function applyDash(player: Player, entry: Entry, now: number): boolean
 	entry.stamina = math.max(0, entry.stamina - MoveRules.DASH_COST)
 	entry.lastDashAt = now
 	entry.dashUntil = now + MoveRules.DASH_DURATION
+	entry.dashDirection = flat
 
-	local velocity = root.AssemblyLinearVelocity
-	root.AssemblyLinearVelocity =
-		Vector3.new(flat.X * MoveRules.DASH_SPEED, velocity.Y, flat.Z * MoveRules.DASH_SPEED)
+	pushDash(root, flat)
 	return true
 end
 
@@ -153,32 +172,26 @@ local function step(dt: number)
 			if humanoid ~= nil then
 				local dashing = now < entry.dashUntil
 
-				-- Apakah pemain benar-benar bergerak, menurut server. Dipakai
-				-- supaya sprint di tempat tidak menguras stamina.
-				local moving = false
-				if root ~= nil then
-					local velocity = root.AssemblyLinearVelocity
-					moving = Vector3.new(velocity.X, 0, velocity.Z).Magnitude > 2
-				end
-
-				local resolved = MoveRules.resolveStance(
-					entry.requested,
-					entry.stamina,
-					entry.stance == "sprint"
-				)
+				local resolved = MoveRules.resolveStance(entry.requested)
 				entry.stance = resolved
+
+				-- Dorongan dash dipasang ulang selama dash masih berlangsung,
+				-- melawan Humanoid yang terus menariknya kembali.
+				if dashing and root ~= nil and entry.dashDirection.Magnitude > 0 then
+					pushDash(root, entry.dashDirection)
+				end
 
 				-- Stamina tidak pulih selama dash masih berlangsung: tanpa ini
 				-- pemain mendapat sebagian biayanya kembali seketika, dan
 				-- cooldown jadi satu-satunya batas dash.
 				if not dashing then
-					entry.stamina = MoveRules.stepStamina(entry.stamina, resolved, moving, dt)
+					entry.stamina = MoveRules.stepStamina(entry.stamina, resolved, dt)
 				end
 
 				-- Terpaku mengalahkan segalanya, termasuk lari dan dash.
 				-- Serangan besar yang membuat pemain berhenti sejenak adalah
 				-- harga yang dibayar untuk damage-nya; kalau harga itu bisa
-				-- dibatalkan dengan menahan Shift, dia bukan harga.
+				-- dibatalkan dengan dash, dia bukan harga.
 				if rootedSource(player.UserId) then
 					humanoid.WalkSpeed = 0
 					humanoid.JumpHeight = 0
@@ -256,9 +269,9 @@ function MovementService.start()
 		end
 
 		-- Sikap yang tidak dikenal dibuang DIAM-DIAM, bukan dijatuhkan ke
-		-- "walk". Menjatuhkannya ke walk berarti client yang salah ketik
-		-- mengirim "sprintt" akan diam-diam membatalkan sprint pemain tiap
-		-- frame, dan gejalanya terbaca sebagai sprint yang rusak, bukan
+		-- sikap bawaan. Menjatuhkannya berarti client yang salah ketik
+		-- mengirim "crouchh" akan diam-diam membatalkan jongkok pemain tiap
+		-- frame, dan gejalanya terbaca sebagai jongkok yang rusak, bukan
 		-- sebagai nama yang salah.
 		if not MoveRules.isStance(intent) then
 			return

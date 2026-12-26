@@ -6,81 +6,87 @@
 -- menggambar bar stamina. Satu sumber angka, jadi bar di layar tidak pernah
 -- bercerita berbeda dari apa yang sebenarnya diizinkan server.
 --
--- KENAPA ADA STAMINA SAMA SEKALI
+-- KENAPA LARI TIDAK PUNYA HARGA LAGI
 --
--- Soal 4 meminta empat tindakan: idle, run, jump, crouch. Menambahkannya
--- sebagai empat tombol yang bisa ditekan kapan saja memang memenuhi soal, tapi
--- menghasilkan gerak yang tidak pernah jadi KEPUTUSAN: lari terus sepanjang
--- match selalu lebih baik daripada berjalan, dan jongkok tidak pernah ada
--- alasannya sama sekali.
+-- Versi pertama memberi tiga sikap yang saling tukar lewat stamina: sprint
+-- cepat tapi menguras, jalan netral, jongkok lambat tapi memulihkan. Di atas
+-- kertas itu membuat gerak jadi keputusan.
 --
--- Stamina yang membuat ketiganya saling terkait:
---   sprint  : cepat, menguras
---   walk    : netral, pulih pelan
---   crouch  : paling lambat, pulih paling cepat
---   dash    : bayar di muka, untuk keluar dari kepungan
--- Jadi pemain yang terjepit di lane harus memilih: mundur sambil jongkok
--- memulihkan tenaga, atau membakar sisa stamina untuk dash menembus.
+-- Di dalam permainan tidak. Pemain menahan Shift sepanjang match, karena
+-- berjalan tidak pernah punya alasan selain menunggu stamina pulih, dan
+-- "menunggu" bukan keputusan, itu jeda. Yang tersisa cuma satu tombol yang
+-- harus ditahan terus-menerus supaya kecepatannya normal, dan satu bar yang
+-- menghukum pemain karena melakukan satu-satunya hal yang masuk akal.
+--
+-- Jadi pada 26 Desember 2026 sikap `walk` dicabut: pemain selalu berlari,
+-- gratis. Yang tersisa dua sikap, lari dan jongkok, dan stamina tinggal punya
+-- satu pembeli, yaitu dash.
+--
+-- Nama `sprint` sengaja dipertahankan untuk sikap bawaan, bukan diganti jadi
+-- `walk`. Nama itu sudah dipakai pose badan, FOV kamera, dan atribut yang
+-- direplikasi ke client lain; mengganti nama hanya untuk kerapian berarti
+-- menyentuh lima file demi string yang tidak dilihat pemain.
 
 local MoveRules = {}
 
 export type Stance = string
 
--- Kecepatan tiap sikap, dalam stud/detik. `walk` 16 adalah kecepatan bawaan
--- Roblox dan sengaja dibiarkan apa adanya: itu patokan yang sudah dirasakan
--- pemain Roblox mana pun, dan menggesernya membuat game terasa aneh sebelum
--- pemain bisa menyebut kenapa.
+-- Kecepatan tiap sikap, dalam stud/detik. `sprint` 25 adalah kecepatan
+-- bawaan pemain sekarang -- bukan 16 milik Roblox, karena arena ini lebar dan
+-- musuhnya datang dari empat lane sekaligus.
 MoveRules.SPEEDS = {
-	walk = 16,
 	sprint = 25,
 	crouch = 7,
 } :: { [string]: number }
+
+-- Sikap yang dipakai kalau yang diminta tidak dikenal. Satu-satunya sikap
+-- bawaan yang ada, dan ditulis sebagai konstanta supaya tidak ada file yang
+-- perlu menebak namanya.
+MoveRules.DEFAULT_STANCE = "sprint"
 
 -- Tinggi lompat per sikap. Jongkok tidak bisa melompat sama sekali, nol,
 -- bukan angka kecil. Lompatan kecil saat jongkok akan terbaca sebagai lompatan
 -- yang gagal, dan pemain akan terus mencobanya.
 MoveRules.JUMP_HEIGHTS = {
-	walk = 7.2,
 	sprint = 8.4,
 	crouch = 0,
 } :: { [string]: number }
 
 MoveRules.MAX_STAMINA = 100
 
--- Terkuras saat sprint DAN benar-benar bergerak. Berdiri diam sambil menahan
--- tombol sprint tidak menguras apa pun; kalau menguras, pemain yang lupa
--- melepas tombol kehilangan tenaga tanpa pernah tahu sebabnya.
-MoveRules.SPRINT_DRAIN = 18
-
-MoveRules.WALK_REGEN = 14
+-- Stamina sekarang hanya punya satu pembeli: dash. Lari tidak menguras apa
+-- pun, jongkok memulihkan lebih cepat daripada berlari -- itu satu-satunya
+-- alasan jongkok masih ada selain mengecilkan badan.
+MoveRules.RUN_REGEN = 14
 MoveRules.CROUCH_REGEN = 26
 
-MoveRules.DASH_COST = 25
-MoveRules.DASH_COOLDOWN = 1.1
-MoveRules.DASH_SPEED = 64
-MoveRules.DASH_DURATION = 0.22
-
--- Ambang untuk MULAI sprint lebih tinggi daripada ambang untuk BERHENTI (nol).
+-- Dash. Angkanya dinaikkan 26 Desember 2026: 64 stud/detik selama 0,22 detik
+-- terasa seperti tersandung, bukan meluncur, apalagi sekarang kecepatan
+-- berlari sendiri sudah 25. Selisih antara berlari dan dash yang cuma dua
+-- setengah kali, selama seperlima detik, tidak terbaca sebagai gerakan
+-- menghindar.
 --
--- Selisih ini, histeresis, bukan kelebihan. Kalau kedua ambangnya sama,
--- pemain yang staminanya habis akan berganti sprint/walk puluhan kali per
--- detik: satu frame regen menaikkannya di atas ambang, sprint menyala, satu
--- frame drain menjatuhkannya lagi. Hasilnya kecepatan berkedip dan animasi
--- ikut berkedip bersamanya.
-MoveRules.SPRINT_START_STAMINA = 18
+-- 92 selama 0,32 detik adalah sekitar 29 stud, jauhnya kira-kira dua lane.
+-- Biayanya ikut naik supaya dash tidak jadi cara berjalan yang lebih cepat:
+-- dari stamina penuh dapat tiga dash, dan pulih penuh butuh sekitar tujuh
+-- detik berlari.
+MoveRules.DASH_COST = 30
+MoveRules.DASH_COOLDOWN = 1.1
+MoveRules.DASH_SPEED = 92
+MoveRules.DASH_DURATION = 0.32
 
 function MoveRules.isStance(name: unknown): boolean
 	return type(name) == "string" and MoveRules.SPEEDS[name] ~= nil
 end
 
 function MoveRules.speedFor(stance: Stance): number
-	return MoveRules.SPEEDS[stance] or MoveRules.SPEEDS.walk
+	return MoveRules.SPEEDS[stance] or MoveRules.SPEEDS[MoveRules.DEFAULT_STANCE]
 end
 
 function MoveRules.jumpHeightFor(stance: Stance): number
 	local height = MoveRules.JUMP_HEIGHTS[stance]
 	if height == nil then
-		return MoveRules.JUMP_HEIGHTS.walk
+		return MoveRules.JUMP_HEIGHTS[MoveRules.DEFAULT_STANCE]
 	end
 	return height
 end
@@ -89,41 +95,19 @@ end
 -- nilai berikutnya. Tidak menyimpan apa pun, jadi server bisa memanggilnya
 -- untuk empat pemain sekaligus dan client bisa memanggilnya untuk dirinya
 -- sendiri, dari fungsi yang sama persis.
-function MoveRules.stepStamina(current: number, stance: Stance, moving: boolean, dt: number): number
-	local next = current
-
-	if stance == "sprint" and moving then
-		next -= MoveRules.SPRINT_DRAIN * dt
-	elseif stance == "crouch" then
-		next += MoveRules.CROUCH_REGEN * dt
-	else
-		next += MoveRules.WALK_REGEN * dt
-	end
-
-	return math.clamp(next, 0, MoveRules.MAX_STAMINA)
+function MoveRules.stepStamina(current: number, stance: Stance, dt: number): number
+	local regen = if stance == "crouch" then MoveRules.CROUCH_REGEN else MoveRules.RUN_REGEN
+	return math.clamp(current + regen * dt, 0, MoveRules.MAX_STAMINA)
 end
 
--- Sikap yang BOLEH dipakai, dengan mempertimbangkan stamina. Dipisah dari
--- `stepStamina` supaya server bisa memanggilnya tanpa ikut mengubah apa pun,
--- dan supaya aturan "sprint butuh tenaga" cuma ditulis sekali.
-function MoveRules.resolveStance(
-	requested: Stance,
-	stamina: number,
-	alreadySprinting: boolean
-): Stance
+-- Sikap yang BOLEH dipakai. Tinggal satu pekerjaan sejak lari jadi gratis:
+-- menolak nama yang tidak dikenal. Tetap ada sebagai fungsi, dan tetap
+-- dipanggil server tiap frame, karena niat datang dari client dan client bisa
+-- mengirim string apa saja.
+function MoveRules.resolveStance(requested: Stance): Stance
 	if not MoveRules.isStance(requested) then
-		return "walk"
+		return MoveRules.DEFAULT_STANCE
 	end
-
-	if requested == "sprint" then
-		if stamina <= 0 then
-			return "walk"
-		end
-		if not alreadySprinting and stamina < MoveRules.SPRINT_START_STAMINA then
-			return "walk"
-		end
-	end
-
 	return requested
 end
 
@@ -148,42 +132,22 @@ function MoveRules.validate(): (boolean, string?)
 		end
 	end
 
-	if MoveRules.SPEEDS.crouch >= MoveRules.SPEEDS.walk then
-		return false, "jongkok harus lebih lambat daripada jalan"
+	if MoveRules.SPEEDS[MoveRules.DEFAULT_STANCE] == nil then
+		return false, "sikap bawaan tidak punya kecepatan"
 	end
-	if MoveRules.SPEEDS.sprint <= MoveRules.SPEEDS.walk then
-		return false, "sprint harus lebih cepat daripada jalan"
+	if MoveRules.SPEEDS.crouch >= MoveRules.SPEEDS[MoveRules.DEFAULT_STANCE] then
+		return false, "jongkok harus lebih lambat daripada berlari"
 	end
 
-	-- Jongkok harus benar-benar memulihkan lebih cepat daripada berjalan, kalau
+	-- Jongkok harus benar-benar memulihkan lebih cepat daripada berlari, kalau
 	-- tidak tidak ada satu pun alasan untuk menekan tombolnya.
-	if MoveRules.CROUCH_REGEN <= MoveRules.WALK_REGEN then
-		return false, "jongkok harus memulihkan stamina lebih cepat daripada berjalan"
+	if MoveRules.CROUCH_REGEN <= MoveRules.RUN_REGEN then
+		return false, "jongkok harus memulihkan stamina lebih cepat daripada berlari"
 	end
 
-	-- Sprint dari stamina penuh harus bertahan cukup lama untuk menyeberangi
-	-- arena, kalau tidak tombolnya cuma gangguan.
-	local sprintSeconds = MoveRules.MAX_STAMINA / MoveRules.SPRINT_DRAIN
-	if sprintSeconds < 4 then
-		return false, string.format("sprint cuma bertahan %.1f detik", sprintSeconds)
-	end
-
-	if MoveRules.SPRINT_START_STAMINA <= 0 then
-		return false, "ambang mulai sprint harus di atas nol (lihat catatan histeresis)"
-	end
-
-	-- Dua pemeriksaan berikut menangkap jenis kesalahan yang sama: angka yang
-	-- sah sendiri-sendiri, tapi menjadikan satu tombol MUSTAHIL ditekan.
-	-- Gejalanya tidak terbaca sebagai angka yang salah, melainkan sebagai
-	-- tombol yang rusak, dan yang dicari orang pertama kali adalah input-nya.
-	if MoveRules.SPRINT_START_STAMINA > MoveRules.MAX_STAMINA then
-		return false,
-			string.format(
-				"ambang mulai sprint %d di atas stamina penuh %d, sprint tidak akan pernah menyala",
-				MoveRules.SPRINT_START_STAMINA,
-				MoveRules.MAX_STAMINA
-			)
-	end
+	-- Dash yang lebih mahal daripada stamina penuh bukan angka yang salah
+	-- sedikit: dia tombol yang MUSTAHIL ditekan, dan yang dicari orang pertama
+	-- kali kalau itu terjadi adalah input-nya, bukan angkanya.
 	if MoveRules.DASH_COST > MoveRules.MAX_STAMINA then
 		return false,
 			string.format(
@@ -191,6 +155,15 @@ function MoveRules.validate(): (boolean, string?)
 				MoveRules.DASH_COST,
 				MoveRules.MAX_STAMINA
 			)
+	end
+
+	-- Dash harus benar-benar memindahkan badan lebih jauh daripada sekadar
+	-- berlari selama waktu yang sama, kalau tidak dia cuma animasi.
+	local dashDistance = MoveRules.DASH_SPEED * MoveRules.DASH_DURATION
+	local runDistance = MoveRules.SPEEDS[MoveRules.DEFAULT_STANCE] * MoveRules.DASH_DURATION
+	if dashDistance < runDistance * 2 then
+		return false,
+			string.format("dash cuma %.1f stud, berlari saja sudah %.1f", dashDistance, runDistance)
 	end
 
 	return true, nil
