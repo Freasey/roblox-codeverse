@@ -306,6 +306,24 @@ FormService.setFamilySource(function(userId: number): string
 	return Families.ofOrDefault(data.equippedWeapon)
 end)
 
+-- Keadaan pilihan stat dikirim ulang setiap kali data pemain berubah.
+--
+-- Yang benar-benar dikejar cuma satu field: `weaponId` di dalam muatan
+-- `FormState`, yang dibaca `AbilityBarController` untuk memutuskan nama
+-- kemampuan mana yang digambar. Keluarga senjata baru diketahui setelah
+-- DataStore selesai dimuat dan setelah muatan teleport dituliskan, dua-duanya
+-- SESUDAH siaran pertama pemain itu. Tanpa dua baris ini, siaran pertama yang
+-- menyebut Patch Wrench adalah satu-satunya yang pernah dia terima.
+--
+-- `onUpdated` ikut disambung, bukan `onLoaded` saja, karena muatan teleport
+-- menulis `equippedWeapon` lewat `update` setelah datanya dimuat.
+PlayerDataService.onLoaded:Connect(function(player: Player)
+	FormService.refresh(player)
+end)
+PlayerDataService.onUpdated:Connect(function(player: Player)
+	FormService.refresh(player)
+end)
+
 -- Bentuk yang terkunci di wave 5 dicatat permanen ke data pemain, dan layar
 -- Evolusi di lobby membacanya untuk memutuskan mana yang sudah pernah dipakai.
 --

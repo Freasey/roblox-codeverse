@@ -25,7 +25,7 @@ local STATE_TEXT: { [string]: string } = {
 	Loadout = "Pilih senjata",
 	Countdown = "Match mulai dalam",
 	WaveActive = "Bertahan!",
-	Intermission = "Jeda — toko buka",
+	Intermission = "Jeda, siapkan diri",
 	Ended = "Match selesai",
 }
 

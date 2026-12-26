@@ -214,6 +214,26 @@ local function broadcastAll()
 	end
 end
 
+-- Kirim ulang keadaan pemain ini apa adanya.
+--
+-- Ada karena KELUARGA SENJATA BELUM DIKETAHUI SAAT PEMAIN MENDARAT. Keluarga
+-- dibaca dari `data.equippedWeapon`, dan data itu datang dari DataStore yang
+-- yield; muatan teleport pun baru menuliskannya beberapa saat setelah
+-- `PlayerAdded`. Jadi siaran pertama untuk pemain yang baru masuk hampir
+-- selalu menyebut pangkal keluarga yang SALAH, yaitu Patch Wrench bawaan,
+-- dan tanpa siaran susulan angka itu tidak pernah diperbaiki: pemain Granat
+-- membaca empat kemampuan Wrench di bar bawah layarnya sepanjang match.
+--
+-- Disambungkan ke `PlayerDataService.onLoaded` dan `onUpdated` di
+-- `init.server.luau`, bukan di sini: service ini tidak mengenal DataStore,
+-- dan keluarga senjata pun masuk ke sini lewat `setFamilySource`.
+function FormService.refresh(player: Player)
+	if not started then
+		return
+	end
+	broadcastTo(player)
+end
+
 local function choose(player: Player, stat: FormRules.Stat): boolean
 	local entry = entryFor(player.UserId)
 	if entry.pendingIndex == nil then

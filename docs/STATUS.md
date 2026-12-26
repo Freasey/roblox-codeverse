@@ -1775,3 +1775,50 @@ Gambarnya berlatar kotak, bukan tembus pandang, jadi `UICorner` memotongnya
 jadi lingkaran dan yang tersisa keping bundar berwarna. Ikon yang statnya
 tidak boleh dipilih diredupkan dengan `ImageTransparency`, bukan ditimpa
 warna abu-abu: menimpanya akan menghapus garis neon yang justru jadi isinya.
+
+## 4.aw HUD bawah disusun ulang jadi satu tumpukan
+
+DUA BUG DALAM SATU TANGKAPAN LAYAR.
+
+Pertama, bar kemampuan masih menyebut kemampuan Wrench untuk pemain yang
+membawa Fork Bomb, walaupun `weaponId` sudah dikirim server sejak 4.as.
+Sebabnya WAKTU, bukan data: keluarga senjata dibaca dari
+`data.equippedWeapon`, dan data itu datang dari DataStore yang yield,
+sementara muatan teleport baru menuliskannya beberapa saat SETELAH
+`PlayerAdded`. Siaran `FormState` pertama untuk pemain yang baru mendarat
+karena itu hampir selalu menyebut pangkal bawaan, dan tidak ada siaran
+susulan yang memperbaikinya sampai pilihan stat pertama masuk.
+
+Perbaikannya `FormService.refresh`, disambungkan ke
+`PlayerDataService.onLoaded` dan `onUpdated` di `init.server.luau`. Bukan di
+dalam FormService sendiri: service itu tidak mengenal DataStore, dan keluarga
+senjata pun masuk ke sana lewat `setFamilySource`.
+
+Kedua, panel stamina dan baris petunjuk tombol tercetak menembus kartu
+kemampuan. Keduanya memilih sendiri jaraknya dari tepi bawah, dan tidak ada
+yang tahu tinggi yang lain. Itu tidak bisa diperbaiki dengan menggeser salah
+satunya beberapa piksel, karena yang satu tidak pernah tahu kapan yang lain
+berubah.
+
+SELURUH TUMPUKAN BAWAH SEKARANG MILIK SATU FILE.
+
+`AbilityBarController` memegang tiga baris di dalam satu bingkai induk:
+
+1. bar HP dengan angka dan tanda KRITIS, plus bar stamina tipis di bawahnya
+2. empat kartu kemampuan
+3. strip tombol gerakan: WASD, Shift, C, Q, Space
+
+Tingginya dijumlahkan di satu tempat (`STACK_HEIGHT`), jadi tidak ada lagi
+yang bisa menabrak siapa pun. `StanceController` tinggal mengurus masukan:
+tombol keyboard dan tombol sentuh.
+
+Rupanya mengikuti rancangan Daffa: garis aksen tipis di puncak tiap kartu,
+satu warna tetap per slot, lencana tombol di kiri atas, sisa cooldown sebagai
+angka di kanan atas, dan bar HP yang berganti hijau, kuning, merah.
+
+Lebar pil tombol tidak dihitung tangan, melainkan diserahkan ke dua
+UIListLayout. Lebar yang ditulis sebagai angka akan memotong salah satu kata
+suatu hari, dan yang pertama terpotong biasanya yang paling panjang.
+
+Satu teks basi ikut dibetulkan di sini: state Intermission di HudController
+masih berbunyi "toko buka", padahal Toko Match dicabut pada 25 Desember 2026.
