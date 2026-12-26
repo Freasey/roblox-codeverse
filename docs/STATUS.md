@@ -1746,3 +1746,32 @@ titik kecil yang bertambah.
 Ikonnya glif teks, bukan gambar. Roblox tidak menggambar SVG, dan menunggu
 tiga aset diunggah akan menahan seluruh panel ini. Bisa ditukar dengan
 ImageLabel kapan saja tanpa menyentuh yang lain.
+
+## 4.av Ikon panel peningkatan jadi aset gambar
+
+Rakitan Frame yang sempat dipakai dicabut. Hati dan petirnya cukup terbaca,
+tapi pedang silangnya tidak pernah berhenti terlihat seperti huruf X: bentuk
+bergaris tipis dengan pelindung tangan dan bonggol bukan sesuatu yang bisa
+disusun dari kotak-kotak di dalam ruang 56 piksel. Harness pratinjaunya
+(`tools/icon-preview`) ikut dihapus karena tidak ada lagi yang dipratinjau.
+
+Gantinya tiga gambar neon buatan Daffa, diunggah ke Roblox lewat Open Cloud
+pada 26 Desember 2026 dan ketiganya lolos moderasi:
+
+| Stat      | Asset id        |
+| --------- | --------------- |
+| hp        | 102811649210528 |
+| speed     | 125036445714286 |
+| damage    | 134181548897235 |
+
+Ketiganya Decal milik akun pemilik universe (user 139393520). Berkas aslinya
+TIDAK disimpan di repo: 2048x2048 dan 5 sampai 10 MB per gambar, jadi yang
+dicatat di sini id-nya saja. Kalau suatu hari gambarnya perlu diganti,
+unggahannya lewat `POST https://apis.roblox.com/assets/v1/assets` dengan kunci
+Open Cloud yang punya izin aset, lalu id barunya ditulis di `ICONS` di
+`FormController`.
+
+Gambarnya berlatar kotak, bukan tembus pandang, jadi `UICorner` memotongnya
+jadi lingkaran dan yang tersisa keping bundar berwarna. Ikon yang statnya
+tidak boleh dipilih diredupkan dengan `ImageTransparency`, bukan ditimpa
+warna abu-abu: menimpanya akan menghapus garis neon yang justru jadi isinya.

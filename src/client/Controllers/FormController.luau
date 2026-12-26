@@ -40,10 +40,19 @@
 -- "yang kiri" bisa dikenali tanpa dibaca, dan dalam belasan detik membaca
 -- adalah yang pertama ditinggalkan.
 --
--- Ikonnya glif teks, bukan gambar. Roblox tidak menggambar SVG, dan tiga
--- gambar yang harus diunggah lebih dulu akan menahan seluruh panel ini
--- menunggu tiga aset. Glif bisa ditukar dengan ImageLabel kapan saja tanpa
--- menyentuh yang lain.
+-- IKONNYA ASET GAMBAR
+--
+-- Tiga ikon neon -- hati berdetak, petir, pedang silang -- dibuat Daffa lalu
+-- diunggah ke Roblox lewat Open Cloud, dan id-nya ditulis di `ICONS` di bawah.
+--
+-- Percobaan sebelumnya merakit ikon dari Frame yang diputar, dan itu dibuang:
+-- hati dan petirnya cukup terbaca, tapi pedang silangnya tidak pernah berhenti
+-- terlihat seperti huruf X. Bentuk bergaris tipis dengan pelindung tangan dan
+-- bonggol bukan sesuatu yang bisa disusun dari kotak-kotak sebesar 56 piksel.
+--
+-- Gambarnya berlatar kotak, bukan tembus pandang, jadi `UICorner` memotongnya
+-- jadi lingkaran. Yang tersisa keping bundar berwarna, dan itu justru lebih
+-- rapi daripada tiga kotak abu-abu di dalam kartu.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -82,10 +91,14 @@ local TINTS: { [string]: Color3 } = {
 	damage = Color3.fromRGB(255, 77, 77),
 }
 
-local GLYPHS: { [string]: string } = {
-	hp = "♥",
-	speed = "⚡",
-	damage = "⚔",
+local ICON_SIZE = 64
+
+-- Id aset gambar tiap stat. Decal yang diunggah lewat Open Cloud; ketiganya
+-- sudah lolos moderasi Roblox pada 26 Desember 2026.
+local ICONS: { [string]: string } = {
+	hp = "rbxassetid://102811649210528",
+	speed = "rbxassetid://125036445714286",
+	damage = "rbxassetid://134181548897235",
 }
 
 local LABELS: { [string]: string } = {
@@ -103,7 +116,7 @@ type Card = {
 	root: Frame,
 	stroke: UIStroke,
 	badge: TextLabel,
-	glyph: TextLabel,
+	icon: ImageLabel,
 	name: TextLabel,
 	desc: TextLabel,
 	dots: TextLabel,
@@ -273,16 +286,19 @@ local function buildCard(parent: Instance, stat: string, index: number): Card
 		tint
 	)
 
-	local glyph = textLabel(
-		root,
-		"Glyph",
-		UDim2.fromOffset(0, 44),
-		UDim2.new(1, 0, 0, 54),
-		GLYPHS[stat] or "?",
-		Enum.Font.GothamBold,
-		44,
-		tint
-	)
+	local icon = Instance.new("ImageLabel")
+	icon.Name = "Icon"
+	icon.AnchorPoint = Vector2.new(0.5, 0)
+	icon.Position = UDim2.new(0.5, 0, 0, 38)
+	icon.Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE)
+	icon.BackgroundTransparency = 1
+	icon.Image = ICONS[stat] or ""
+	icon.ScaleType = Enum.ScaleType.Fit
+	icon.Parent = root
+
+	local iconCorner = Instance.new("UICorner")
+	iconCorner.CornerRadius = UDim.new(1, 0)
+	iconCorner.Parent = icon
 
 	local name = textLabel(
 		root,
@@ -332,7 +348,7 @@ local function buildCard(parent: Instance, stat: string, index: number): Card
 		root = root,
 		stroke = stroke,
 		badge = badge,
-		glyph = glyph,
+		icon = icon,
 		name = name,
 		desc = desc,
 		dots = dots,
@@ -496,7 +512,10 @@ local function setCardEnabled(card: Card, stat: string, enabled: boolean)
 	local tint = TINTS[stat] or EDGE
 	local shown = if enabled then tint else DIM
 	card.badge.TextColor3 = shown
-	card.glyph.TextColor3 = shown
+	-- Ikon yang mati diredupkan, bukan dikelabukan: gambarnya sudah punya
+	-- warnanya sendiri, dan menimpanya dengan abu-abu membuat garis neonnya
+	-- hilang sama sekali.
+	card.icon.ImageTransparency = if enabled then 0 else 0.7
 	card.desc.TextColor3 = shown
 	card.dots.TextColor3 = shown
 	card.stroke.Color = shown
