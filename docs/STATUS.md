@@ -1711,3 +1711,38 @@ tiap tombol supaya pintasannya ditemukan sendiri.
 Kedua jalan masuk lewat satu fungsi `choose`, yang memeriksa panel sedang
 terbuka DAN stat itu ada di daftar `available` dari server. Penolakan yang
 tidak pernah terlihat pemain bukan penjagaan, cuma lalu lintas.
+
+## 4.au Panel peningkatan: tombol angka saja, dan rupa baru
+
+Dua perubahan pada panel yang sama, dan yang kedua lahir dari yang pertama.
+
+PERTAMA, PANEL TIDAK MENERIMA KLIK SAMA SEKALI.
+
+Dulu `InputController.uiWantsMouse` melepas kursor ke tengah layar selama
+panel terbuka supaya tombolnya bisa diklik. Harganya: bidikan terlepas, badan
+berhenti mengikuti kamera, lalu semuanya dikunci lagi saat panel tertutup.
+Lima kali per match, tiap kali di tengah wave yang tidak ikut berhenti.
+
+Sekarang pilihan dilakukan dengan tombol 1, 2, 3, dan cuma dengan itu.
+Kartunya Frame, bukan TextButton, jadi dia tidak menelan klik yang lewat di
+atasnya, dan mouse bergerak persis seperti sebelum panel muncul: menembak
+tetap menembak, tangan kiri yang memilih. Cabang `uiWantsMouse` dicabut
+seluruhnya, bukan disetel ke false.
+
+KEDUA, RUPANYA MENGIKUTI RANCANGAN DAFFA.
+
+Panel gelap dengan garis neon di empat sudut, judul lebar, bar hitung mundur
+yang berubah merah empat detik terakhir, dan tiga kartu berwarna: hijau toska
+untuk HP, biru untuk kecepatan, merah untuk damage. Warnanya bukan hiasan,
+dia yang membuat "yang kiri" bisa dikenali tanpa dibaca, dan dalam belasan
+detik membaca adalah yang pertama ditinggalkan.
+
+Nomornya diberi kotak sendiri di puncak tiap kartu, supaya terbaca sebagai
+tombol yang harus ditekan dan bukan nomor urut kartu. Kartu yang pilihannya
+masuk berkilat sebentar: umpan balik untuk tombol yang tidak bisa ditekan,
+karena tanpa itu satu-satunya tanda bahwa tombol 1 benar-benar sampai adalah
+titik kecil yang bertambah.
+
+Ikonnya glif teks, bukan gambar. Roblox tidak menggambar SVG, dan menunggu
+tiga aset diunggah akan menahan seluruh panel ini. Bisa ditukar dengan
+ImageLabel kapan saja tanpa menyentuh yang lain.

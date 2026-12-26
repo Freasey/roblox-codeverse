@@ -43,7 +43,6 @@ local Remotes = require(Shared.Remotes)
 
 local AudioPlayer = require(script.Parent.Parent.Common.AudioPlayer)
 local AbilityBarController = require(script.Parent.AbilityBarController)
-local MatchStore = require(script.Parent.MatchStore)
 
 local InputController = {}
 
@@ -88,14 +87,6 @@ local function aimDirection(): Vector3?
 		return nil
 	end
 	return look.Unit
-end
-
--- Panel pilihan stat sedang terbuka? Selama terbuka, kursor harus bebas
--- bergerak supaya tombolnya bisa diklik -- dan serangan tidak boleh ikut
--- terkirim tiap kali pemain memilih.
-local function uiWantsMouse(): boolean
-	local state = MatchStore.getFormState()
-	return state ~= nil and state.pending
 end
 
 local function send(slot: string, charge: number)
@@ -156,13 +147,14 @@ local function stepShoulderLock()
 		return
 	end
 
-	if uiWantsMouse() then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		humanoid.AutoRotate = true
-		humanoid.CameraOffset = Vector3.zero
-		return
-	end
-
+	-- TIDAK ADA LAGI CABANG "PANEL SEDANG TERBUKA".
+	--
+	-- Dulu panel pilihan peningkatan melepas kursor ke tengah layar supaya
+	-- tombolnya bisa diklik, dan selama itu bidikan terlepas, badan berhenti
+	-- mengikuti kamera, lalu semuanya dikunci lagi saat panel tertutup. Lima
+	-- kali per match, di tengah wave. Sekarang pilihan dilakukan dengan tombol
+	-- 1, 2, 3, panelnya tidak menerima klik sama sekali, dan mouse tetap
+	-- bergerak persis seperti sebelum panel muncul.
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	humanoid.AutoRotate = false
 	humanoid.CameraOffset = SHOULDER_OFFSET

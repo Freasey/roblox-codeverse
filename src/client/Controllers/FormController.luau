@@ -4,7 +4,7 @@
 --
 -- Menggantikan panel upgrade senjata yang lama. Yang hilang bersamanya: harga
 -- cash, level 1 sampai 10, dan tiga kartu alur. Yang menggantikannya tiga
--- tombol tanpa harga yang muncul lima kali sepanjang match.
+-- kartu tanpa harga yang muncul lima kali sepanjang match.
 --
 -- Panel inilah yang akhirnya membuat cash tidak punya tujuan, dan pada
 -- 25 Desember 2026 cash serta Toko Match dicabut seluruhnya.
@@ -14,13 +14,41 @@
 -- Panel ini tidak menghitung apa pun. Stat mana yang masih boleh dipilih
 -- datang sebagai daftar dari server (`available`), bukan disimpulkan dari
 -- jumlah pilihan yang terlihat di sini. Client yang menyimpulkan sendiri
--- adalah client yang suatu hari akan menggambar tombol hidup untuk pilihan
+-- adalah client yang suatu hari akan menggambar kartu hidup untuk pilihan
 -- yang pasti ditolak -- dan pemain menekannya berkali-kali tanpa tahu kenapa
 -- tidak terjadi apa-apa.
+--
+-- PANEL INI TIDAK MENERIMA KLIK SAMA SEKALI
+--
+-- Pilihan dilakukan dengan tombol 1, 2, 3, dan cuma dengan itu. Kartunya
+-- Frame, bukan TextButton, jadi dia tidak menelan klik yang lewat di atasnya.
+--
+-- Itu keputusan desain, bukan kekurangan. Versi sebelumnya melepas kursor ke
+-- tengah layar supaya kartunya bisa diklik, dan selama panel terbuka pemain
+-- kehilangan bidikan, badannya berhenti mengikuti kamera, lalu semuanya
+-- dikunci lagi saat panel tertutup. Lima kali per match, tiap kali di tengah
+-- wave dengan musuh yang tidak ikut berhenti. Sekarang mouse bergerak persis
+-- seperti sebelum panel muncul: menembak tetap menembak, dan tangan kiri yang
+-- memilih.
+--
+-- TAMPILANNYA
+--
+-- Mengikuti rancangan sci-fi yang dibuat Daffa: panel gelap dengan garis
+-- neon di empat sudut, judul lebar, bar hitung mundur yang berubah merah di
+-- detik terakhir, dan tiga kartu berwarna -- hijau toska untuk HP, biru untuk
+-- kecepatan, merah untuk damage. Warna itu bukan hiasan: dia yang membuat
+-- "yang kiri" bisa dikenali tanpa dibaca, dan dalam belasan detik membaca
+-- adalah yang pertama ditinggalkan.
+--
+-- Ikonnya glif teks, bukan gambar. Roblox tidak menggambar SVG, dan tiga
+-- gambar yang harus diunggah lebih dulu akan menahan seluruh panel ini
+-- menunggu tiga aset. Glif bisa ditukar dengan ImageLabel kapan saja tanpa
+-- menyentuh yang lain.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
@@ -35,20 +63,59 @@ local FormController = {}
 
 local started = false
 
-local PANEL_WIDTH = 520
-local PANEL_HEIGHT = 300
-local CARD_WIDTH = 150
-local CARD_HEIGHT = 120
+local PANEL_WIDTH = 640
+local PANEL_HEIGHT = 362
+local CARD_WIDTH = 180
+local CARD_HEIGHT = 210
+local CARD_GAP = 20
+local CARDS_TOP = 124
+
+local PANEL_BG = Color3.fromRGB(10, 16, 30)
+local CARD_BG = Color3.fromRGB(13, 20, 36)
+local EDGE = Color3.fromRGB(56, 189, 248)
+local DIM = Color3.fromRGB(148, 163, 184)
+
+-- Satu warna per stat, dipakai ulang oleh nomor, ikon, keterangan, dan titik.
+local TINTS: { [string]: Color3 } = {
+	hp = Color3.fromRGB(0, 245, 196),
+	speed = Color3.fromRGB(0, 168, 255),
+	damage = Color3.fromRGB(255, 77, 77),
+}
+
+local GLYPHS: { [string]: string } = {
+	hp = "♥",
+	speed = "⚡",
+	damage = "⚔",
+}
+
+local LABELS: { [string]: string } = {
+	hp = "HP",
+	speed = "KECEPATAN",
+	damage = "DAMAGE",
+}
+
+-- Detik tersisa saat bar dan angka berubah merah. Empat, bukan setengah
+-- jalan: peringatan yang menyala terlalu awal berhenti dibaca sebagai
+-- peringatan.
+local URGENT_SECONDS = 4
 
 type Card = {
-	button: TextButton,
-	pips: TextLabel,
+	root: Frame,
+	stroke: UIStroke,
+	badge: TextLabel,
+	glyph: TextLabel,
+	name: TextLabel,
+	desc: TextLabel,
+	dots: TextLabel,
+	stack: TextLabel,
 }
 
 local gui: ScreenGui? = nil
 local panel: Frame? = nil
 local titleLabel: TextLabel? = nil
-local timerLabel: TextLabel? = nil
+local subLabel: TextLabel? = nil
+local timerFill: Frame? = nil
+local timerBadge: TextLabel? = nil
 local footerLabel: TextLabel? = nil
 local banner: TextLabel? = nil
 local cards: { [string]: Card } = {}
@@ -58,13 +125,13 @@ local cards: { [string]: Card } = {}
 -- tiap detik: satu pesan per detik per pemain untuk angka yang cuma turun
 -- satu adalah lalu lintas yang tidak membeli apa pun.
 local deadlineAt = 0
+local deadlineFrom = 1
 local bannerUntil = 0
 
-local LABELS: { [string]: string } = {
-	hp = "HP",
-	speed = "Kecepatan",
-	damage = "Damage",
-}
+-- Jumlah pilihan tiap stat pada gambar TERAKHIR. Dipakai cuma untuk tahu
+-- kartu mana yang baru saja bertambah, supaya kilatannya jatuh di kartu yang
+-- benar tanpa perlu pesan tambahan dari server.
+local lastCounts: { [string]: number } = { hp = 0, speed = 0, damage = 0 }
 
 local function describe(stat: string): string
 	if stat == "hp" then
@@ -82,7 +149,8 @@ local function describe(stat: string): string
 end
 
 -- Titik terisi untuk tiap pilihan yang sudah dipakai, titik kosong untuk sisa.
--- Lebih cepat dibaca daripada "2/3" saat pemain cuma punya beberapa detik.
+-- Lebih cepat dibaca daripada "2/3" saat pemain cuma punya beberapa detik --
+-- angkanya tetap ditulis di bawahnya untuk yang ingin memastikan.
 local function pipsFor(count: number): string
 	local text = ""
 	for index = 1, FormRules.MAX_PER_STAT do
@@ -96,37 +164,180 @@ local function countOf(picks: { [string]: number }, stat: string): number
 	return if type(value) == "number" then value else 0
 end
 
--- Tombol angka untuk tiap pilihan, dalam urutan `FormRules.STATS`.
---
--- Panel ini muncul lima kali per match, tiap kali dengan hitungan mundur
--- belasan detik, dan selama dia terbuka kursor dilepas dari tengah layar
--- (`InputController.uiWantsMouse`). Jadi harganya bukan cuma satu klik:
--- pemain melepas bidikan, mencari kursor, mengarahkannya, mengklik, lalu
--- mengunci bidikan lagi -- lima kali, di tengah wave. Angka 1/2/3 membuat
--- pilihan itu selesai tanpa tangan kanan meninggalkan posisinya.
---
--- Mouse TIDAK dicabut. Tombolnya tetap tombol, dan angkanya ditulis di
--- depan namanya supaya pintasannya ditemukan sendiri tanpa perlu diajarkan.
-local NUMBER_KEYS: { Enum.KeyCode } = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }
+-- --------------------------------------------------------------------------
+-- Potongan gambar
+-- --------------------------------------------------------------------------
 
--- Satu pintu untuk dua jalan masuk, klik dan tombol angka.
---
--- Penjagaannya ada di sini dan bukan di pemanggilnya karena keduanya butuh
--- penjagaan yang SAMA: panel sedang terbuka, dan stat itu memang masih boleh
--- dipilih menurut server. Tanpa ini tombol angka bisa mengirim pilihan saat
--- panel tertutup -- server menolaknya, tapi penolakan yang tidak pernah
--- terlihat pemain adalah lalu lintas yang tidak membeli apa pun.
-local function choose(stat: string)
-	local state = MatchStore.getFormState()
-	if state == nil or not state.pending then
-		return
-	end
-	for _, allowed in state.available do
-		if allowed == stat then
-			Remotes.Events.ChooseStat:FireServer(stat)
-			return
-		end
-	end
+local function textLabel(
+	parent: Instance,
+	name: string,
+	position: UDim2,
+	size: UDim2,
+	text: string,
+	font: Enum.Font,
+	textSize: number,
+	color: Color3
+): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Position = position
+	label.Size = size
+	label.BackgroundTransparency = 1
+	label.Font = font
+	label.TextSize = textSize
+	label.TextColor3 = color
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.Text = text
+	label.Parent = parent
+	return label
+end
+
+-- Garis neon di satu sudut: dua batang tipis, bukan satu gambar. Sudut yang
+-- digambar begini ikut benar di resolusi mana pun dan tidak menunggu aset.
+local function cornerAccent(parent: Instance, name: string, x: number, y: number)
+	local horizontal = Instance.new("Frame")
+	horizontal.Name = name .. "H"
+	horizontal.AnchorPoint = Vector2.new(x, y)
+	horizontal.Position = UDim2.fromScale(x, y)
+	horizontal.Size = UDim2.fromOffset(20, 3)
+	horizontal.BackgroundColor3 = EDGE
+	horizontal.BorderSizePixel = 0
+	horizontal.Parent = parent
+
+	local vertical = Instance.new("Frame")
+	vertical.Name = name .. "V"
+	vertical.AnchorPoint = Vector2.new(x, y)
+	vertical.Position = UDim2.fromScale(x, y)
+	vertical.Size = UDim2.fromOffset(3, 20)
+	vertical.BackgroundColor3 = EDGE
+	vertical.BorderSizePixel = 0
+	vertical.Parent = parent
+end
+
+local function buildCard(parent: Instance, stat: string, index: number): Card
+	local tint = TINTS[stat] or EDGE
+
+	local root = Instance.new("Frame")
+	root.Name = stat
+	root.Position = UDim2.fromOffset(
+		(PANEL_WIDTH - (CARD_WIDTH * 3 + CARD_GAP * 2)) // 2 + (index - 1) * (CARD_WIDTH + CARD_GAP),
+		CARDS_TOP
+	)
+	root.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
+	root.BackgroundColor3 = CARD_BG
+	root.BackgroundTransparency = 0.1
+	root.BorderSizePixel = 0
+	root.Parent = parent
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = root
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = tint
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.5
+	stroke.Parent = root
+
+	-- Nomor tombolnya, dan inilah satu-satunya cara memilih kartu ini.
+	-- Ditaruh paling atas dan diberi kotak sendiri supaya terbaca sebagai
+	-- tombol yang harus ditekan, bukan sebagai nomor urut kartu.
+	local badgeBox = Instance.new("Frame")
+	badgeBox.Name = "BadgeBox"
+	badgeBox.AnchorPoint = Vector2.new(0.5, 0)
+	badgeBox.Position = UDim2.new(0.5, 0, 0, 12)
+	badgeBox.Size = UDim2.fromOffset(34, 22)
+	badgeBox.BackgroundColor3 = tint
+	badgeBox.BackgroundTransparency = 0.85
+	badgeBox.BorderSizePixel = 0
+	badgeBox.Parent = root
+
+	local badgeCorner = Instance.new("UICorner")
+	badgeCorner.CornerRadius = UDim.new(0, 6)
+	badgeCorner.Parent = badgeBox
+
+	local badgeStroke = Instance.new("UIStroke")
+	badgeStroke.Color = tint
+	badgeStroke.Thickness = 1
+	badgeStroke.Transparency = 0.45
+	badgeStroke.Parent = badgeBox
+
+	local badge = textLabel(
+		badgeBox,
+		"Badge",
+		UDim2.fromScale(0, 0),
+		UDim2.fromScale(1, 1),
+		tostring(index),
+		Enum.Font.GothamBold,
+		14,
+		tint
+	)
+
+	local glyph = textLabel(
+		root,
+		"Glyph",
+		UDim2.fromOffset(0, 44),
+		UDim2.new(1, 0, 0, 54),
+		GLYPHS[stat] or "?",
+		Enum.Font.GothamBold,
+		44,
+		tint
+	)
+
+	local name = textLabel(
+		root,
+		"Name",
+		UDim2.fromOffset(0, 104),
+		UDim2.new(1, 0, 0, 24),
+		LABELS[stat] or stat,
+		Enum.Font.Michroma,
+		15,
+		UiKit.COLOR_TEXT
+	)
+
+	local desc = textLabel(
+		root,
+		"Desc",
+		UDim2.fromOffset(0, 130),
+		UDim2.new(1, 0, 0, 20),
+		describe(stat),
+		Enum.Font.GothamMedium,
+		14,
+		tint
+	)
+
+	local dots = textLabel(
+		root,
+		"Dots",
+		UDim2.fromOffset(0, 160),
+		UDim2.new(1, 0, 0, 20),
+		pipsFor(0),
+		Enum.Font.GothamBold,
+		18,
+		tint
+	)
+
+	local stack = textLabel(
+		root,
+		"Stack",
+		UDim2.fromOffset(0, 182),
+		UDim2.new(1, 0, 0, 16),
+		string.format("0/%d stack", FormRules.MAX_PER_STAT),
+		Enum.Font.Gotham,
+		12,
+		DIM
+	)
+
+	return {
+		root = root,
+		stroke = stroke,
+		badge = badge,
+		glyph = glyph,
+		name = name,
+		desc = desc,
+		dots = dots,
+		stack = stack,
+	}
 end
 
 local function build()
@@ -138,86 +349,167 @@ local function build()
 	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	gui = screen
 
-	local frame = UiKit.panel(
-		screen,
-		"Panel",
-		UDim2.new(0.5, -PANEL_WIDTH // 2, 0.5, -PANEL_HEIGHT // 2),
-		UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT)
-	)
+	local frame = Instance.new("Frame")
+	frame.Name = "Panel"
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Position = UDim2.fromScale(0.5, 0.5)
+	frame.Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT)
+	frame.BackgroundColor3 = PANEL_BG
+	frame.BackgroundTransparency = 0.08
+	frame.BorderSizePixel = 0
 	frame.Visible = false
+	frame.Parent = screen
 	panel = frame
 
-	titleLabel = UiKit.label(
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 16)
+	corner.Parent = frame
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = EDGE
+	stroke.Thickness = 1
+	stroke.Transparency = 0.55
+	stroke.Parent = frame
+
+	cornerAccent(frame, "TL", 0, 0)
+	cornerAccent(frame, "TR", 1, 0)
+	cornerAccent(frame, "BL", 0, 1)
+	cornerAccent(frame, "BR", 1, 1)
+
+	titleLabel = textLabel(
 		frame,
 		"Title",
-		UDim2.fromOffset(20, 16),
-		UDim2.fromOffset(PANEL_WIDTH - 40, 28),
-		"Pilih peningkatan"
-	);
-	(titleLabel :: TextLabel).TextSize = 22
-
-	timerLabel = UiKit.label(
-		frame,
-		"Timer",
-		UDim2.fromOffset(20, 46),
-		UDim2.fromOffset(PANEL_WIDTH - 40, 20),
-		""
+		UDim2.fromOffset(0, 26),
+		UDim2.new(1, 0, 0, 30),
+		"PILIH PENINGKATAN",
+		Enum.Font.Michroma,
+		22,
+		UiKit.COLOR_TEXT
 	)
 
-	local left = (PANEL_WIDTH - (CARD_WIDTH * 3 + 20 * 2)) // 2
+	subLabel = textLabel(
+		frame,
+		"Sub",
+		UDim2.fromOffset(0, 62),
+		UDim2.new(1, 0, 0, 20),
+		"",
+		Enum.Font.GothamMedium,
+		14,
+		DIM
+	)
+
+	-- Bar hitung mundur. Waktu yang tinggal sepertiga terbaca dari panjangnya
+	-- sebelum angkanya sempat dibaca, dan itu yang dibutuhkan di detik-detik
+	-- terakhir.
+	local track = Instance.new("Frame")
+	track.Name = "TimerTrack"
+	track.Position = UDim2.fromOffset(110, 94)
+	track.Size = UDim2.fromOffset(360, 10)
+	track.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+	track.BorderSizePixel = 0
+	track.Parent = frame
+
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(1, 0)
+	trackCorner.Parent = track
+
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Color = EDGE
+	trackStroke.Thickness = 1
+	trackStroke.Transparency = 0.7
+	trackStroke.Parent = track
+
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = TINTS.speed
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+	timerFill = fill
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = fill
+
+	timerBadge = textLabel(
+		frame,
+		"TimerBadge",
+		UDim2.fromOffset(478, 88),
+		UDim2.fromOffset(60, 20),
+		"",
+		Enum.Font.Code,
+		14,
+		EDGE
+	);
+	(timerBadge :: TextLabel).TextXAlignment = Enum.TextXAlignment.Left
+
 	for index, stat in FormRules.STATS do
-		local x = left + (index - 1) * (CARD_WIDTH + 20)
-
-		local button = UiKit.button(
-			frame,
-			stat,
-			UDim2.fromOffset(x, 80),
-			UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
-			string.format("[%d]  %s\n%s", index, LABELS[stat] or stat, describe(stat))
-		)
-		button.TextWrapped = true
-
-		local pips = UiKit.label(
-			frame,
-			stat .. "Pips",
-			UDim2.fromOffset(x, 80 + CARD_HEIGHT + 6),
-			UDim2.fromOffset(CARD_WIDTH, 20),
-			pipsFor(0)
-		)
-		pips.TextSize = 18
-		pips.TextXAlignment = Enum.TextXAlignment.Center
-
-		button.MouseButton1Click:Connect(function()
-			choose(stat)
-		end)
-
-		cards[stat] = { button = button, pips = pips }
+		cards[stat] = buildCard(frame, stat, index)
 	end
 
-	footerLabel = UiKit.label(
+	footerLabel = textLabel(
 		frame,
 		"Footer",
-		UDim2.fromOffset(20, PANEL_HEIGHT - 44),
-		UDim2.fromOffset(PANEL_WIDTH - 40, 36),
-		""
+		UDim2.fromOffset(24, CARDS_TOP + CARD_HEIGHT + 2),
+		UDim2.new(1, -48, 0, 32),
+		"",
+		Enum.Font.Gotham,
+		12,
+		DIM
 	);
 	(footerLabel :: TextLabel).TextWrapped = true
 
 	-- Pengumuman bentuk senjata. Panel terpisah dan bukan baris di dalam panel
 	-- pilihan, karena dia muncul justru SESUDAH panel pilihan menghilang.
-	local note =
-		UiKit.label(screen, "Banner", UDim2.new(0.5, -220, 0.22, 0), UDim2.fromOffset(440, 40), "")
-	note.TextSize = 22
-	note.TextXAlignment = Enum.TextXAlignment.Center
+	local note = textLabel(
+		screen,
+		"Banner",
+		UDim2.new(0.5, -220, 0.22, 0),
+		UDim2.fromOffset(440, 40),
+		"",
+		Enum.Font.Michroma,
+		18,
+		UiKit.COLOR_GOOD
+	)
 	note.Visible = false
 	banner = note
+end
+
+-- --------------------------------------------------------------------------
+-- Gambar ulang
+-- --------------------------------------------------------------------------
+
+-- Kilatan satu kartu saat pilihannya masuk. Umpan balik untuk tombol yang
+-- tidak bisa ditekan: tanpa ini satu-satunya tanda bahwa tombol 1 benar-benar
+-- sampai adalah titik yang bertambah, dan titik kecil di kartu yang tidak
+-- disentuh mouse mudah terlewat.
+local function flash(card: Card, tint: Color3)
+	card.stroke.Transparency = 0
+	card.stroke.Thickness = 3
+	TweenService:Create(card.stroke, TweenInfo.new(0.45), { Transparency = 0.5, Thickness = 1.5 })
+		:Play()
+	card.root.BackgroundColor3 = tint:Lerp(CARD_BG, 0.75)
+	TweenService:Create(card.root, TweenInfo.new(0.45), { BackgroundColor3 = CARD_BG }):Play()
+end
+
+local function setCardEnabled(card: Card, stat: string, enabled: boolean)
+	local tint = TINTS[stat] or EDGE
+	local shown = if enabled then tint else DIM
+	card.badge.TextColor3 = shown
+	card.glyph.TextColor3 = shown
+	card.desc.TextColor3 = shown
+	card.dots.TextColor3 = shown
+	card.stroke.Color = shown
+	card.name.TextColor3 = if enabled then UiKit.COLOR_TEXT else DIM
+	card.root.BackgroundTransparency = if enabled then 0.1 else 0.45
 end
 
 local function render()
 	local frame = panel
 	local title = titleLabel
+	local sub = subLabel
 	local footer = footerLabel
-	if frame == nil or title == nil or footer == nil then
+	if frame == nil or title == nil or sub == nil or footer == nil then
 		return
 	end
 
@@ -236,12 +528,19 @@ local function render()
 	end
 
 	for stat, card in cards do
-		card.pips.Text = pipsFor(countOf(picks, stat))
-		UiKit.setButtonEnabled(card.button, state.pending and available[stat] == true)
+		local count = countOf(picks, stat)
+		card.dots.Text = pipsFor(count)
+		card.stack.Text = string.format("%d/%d stack", count, FormRules.MAX_PER_STAT)
+		setCardEnabled(card, stat, state.pending and available[stat] == true)
+
+		if count > (lastCounts[stat] or 0) and state.pending then
+			flash(card, TINTS[stat] or EDGE)
+		end
+		lastCounts[stat] = count
 	end
 
 	local index = state.pickIndex or (FormRules.total(picks :: any) + 1)
-	title.Text = string.format("Pilih peningkatan  %d/%d", index, state.picksTotal)
+	title.Text = string.format("PILIH PENINGKATAN %d/%d", index, state.picksTotal)
 
 	local heading = state.headingTo
 	if heading ~= nil then
@@ -262,18 +561,51 @@ local function render()
 end
 
 local function tick()
-	local label = timerLabel
 	local frame = panel
-	if label ~= nil and frame ~= nil and frame.Visible then
+	local sub = subLabel
+	local fill = timerFill
+	local badgeLabel = timerBadge
+
+	if frame ~= nil and frame.Visible and sub ~= nil and fill ~= nil and badgeLabel ~= nil then
 		local remaining = math.max(0, deadlineAt - os.clock())
-		label.Text =
+		local urgent = remaining <= URGENT_SECONDS
+
+		sub.Text =
 			string.format("%.0f detik — kalau tidak memilih, HP yang diambilkan", remaining)
-		label.TextColor3 = if remaining <= 5 then UiKit.COLOR_BAD else UiKit.COLOR_MUTED
+		badgeLabel.Text = string.format("[%.0fs]", remaining)
+		badgeLabel.TextColor3 = if urgent then TINTS.damage else EDGE
+
+		local fraction = if deadlineFrom > 0 then math.clamp(remaining / deadlineFrom, 0, 1) else 0
+		fill.Size = UDim2.fromScale(fraction, 1)
+		fill.BackgroundColor3 = if urgent then TINTS.damage else TINTS.speed
 	end
 
 	local note = banner
 	if note ~= nil and note.Visible and os.clock() >= bannerUntil then
 		note.Visible = false
+	end
+end
+
+-- --------------------------------------------------------------------------
+-- Pilihan
+-- --------------------------------------------------------------------------
+
+-- Tombol angka untuk tiap pilihan, dalam urutan `FormRules.STATS`.
+local NUMBER_KEYS: { Enum.KeyCode } = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }
+
+-- Penjagaannya ada di sini dan bukan di pemanggilnya: panel harus sedang
+-- terbuka, dan stat itu harus masih boleh dipilih menurut server. Penolakan
+-- yang tidak pernah terlihat pemain bukan penjagaan, cuma lalu lintas.
+local function choose(stat: string)
+	local state = MatchStore.getFormState()
+	if state == nil or not state.pending then
+		return
+	end
+	for _, allowed in state.available do
+		if allowed == stat then
+			Remotes.Events.ChooseStat:FireServer(stat)
+			return
+		end
 	end
 end
 
@@ -291,6 +623,7 @@ function FormController.start()
 	MatchStore.onFormState:Connect(function(state)
 		if state.pending then
 			deadlineAt = os.clock() + state.seconds
+			deadlineFrom = math.max(state.seconds, 1)
 		end
 
 		-- Bentuk baru diumumkan sekali, bukan tiap kali keadaan dikirim ulang.
@@ -300,7 +633,6 @@ function FormController.start()
 			local note = banner
 			if note ~= nil then
 				note.Text = string.format("Senjatamu sekarang: %s", Abilities.nameOf(formId))
-				note.TextColor3 = UiKit.COLOR_GOOD
 				note.Visible = true
 				bannerUntil = os.clock() + 6
 			end
