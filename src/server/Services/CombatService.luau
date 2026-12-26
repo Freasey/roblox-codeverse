@@ -103,6 +103,9 @@ type Projectile = {
 	-- tembok). Proyektil yang punya ini tidak melukai sambil lewat.
 	onImpact: ((Vector3) -> ())?,
 	visualId: number?,
+	-- Hanya untuk `lob`: lintasan melambungnya. `position.Y` diabaikan uji
+	-- kena; tingginya yang menentukan apakah bolanya lewat di atas musuh.
+	arc: { total: number, reach: number, apex: number }?,
 }
 
 local projectiles: { Projectile } = {}
@@ -308,8 +311,16 @@ local function stepProjectiles(dt: number)
 		)
 
 		local onImpact = projectile.onImpact
-		if onImpact ~= nil then
-			if #victims > 0 or projectile.remaining <= 0 then
+		local arc = projectile.arc
+		if onImpact ~= nil and arc ~= nil then
+			local height = HitTest.lobHeight(
+				arc.reach - math.max(0, projectile.remaining),
+				arc.total,
+				Balance.LOB_START_HEIGHT,
+				arc.apex
+			)
+			local touches = #victims > 0 and height <= Balance.LOB_HIT_HEIGHT
+			if touches or projectile.remaining <= 0 then
 				table.remove(projectiles, index)
 				-- Bola yang terlihat harus berhenti di sini juga.
 				Remotes.Events.ProjectileFired:FireAllClients({ stop = projectile.visualId })
@@ -744,7 +755,8 @@ local function runShot(player: Player, ability: Abilities.Ability, direction: Ve
 	end)
 end
 
--- LEMPARAN MELENGKUNG: terbang ke titik jatuh, lalu meledak di sana.
+-- LEMPARAN MELENGKUNG: melambung seperti batu, meledak saat mendarat atau
+-- menyentuh musuh di ketinggian badannya.
 --
 -- Titik jatuhnya dihitung SEKALI saat dilempar dan tidak mengikuti musuh.
 -- Itu yang membedakan granat dari peluru pengejar: pemain melempar ke tempat
@@ -756,7 +768,7 @@ local function runLob(player: Player, ability: Abilities.Ability, direction: Vec
 	root(player.UserId, windup + (if channel ~= nil then channel else 0))
 
 	local blastRadius = ability.blastRadius or 6
-	local speed = ability.projectileSpeed or 60
+	local speed = (ability.projectileSpeed or 60) * Balance.LOB_SPEED_SCALE
 	local fuse = ability.fuseSeconds or 0
 	local shards = math.max(0, math.floor(ability.shardCount or 0))
 
@@ -772,7 +784,16 @@ local function runLob(player: Player, ability: Abilities.Ability, direction: Vec
 
 		local aim = flatAim(direction, rootPart)
 		local origin = rootPart.Position + Vector3.new(0, 1, 0)
-		local reach = distanceToWall(origin, aim)
+		local total = HitTest.lobDistance(
+			direction.Y,
+			Balance.LOB_MIN_DISTANCE,
+			Balance.LOB_MAX_DISTANCE,
+			Balance.LOB_LOW_PITCH,
+			Balance.LOB_HIGH_PITCH
+		)
+		-- Dinding memotong lemparan yang lebih jauh daripada arenanya.
+		local reach = math.min(total, distanceToWall(origin, aim))
+		local apex = math.min(total * Balance.LOB_APEX_RATIO, Balance.LOB_APEX_MAX)
 		nextVisualId += 1
 
 		Remotes.Events.ProjectileFired:FireAllClients({
@@ -782,9 +803,11 @@ local function runLob(player: Player, ability: Abilities.Ability, direction: Vec
 			direction = aim,
 			distance = reach,
 			speed = speed,
+			arc = { total = total, apex = apex },
 		})
 
 		table.insert(projectiles, {
+			arc = { total = total, reach = reach, apex = apex },
 			ownerId = player.UserId,
 			position = origin,
 			direction = aim,

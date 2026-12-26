@@ -30,6 +30,8 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Poses = require(ReplicatedStorage.Shared.Modules.Poses)
 local WeaponVisuals = require(ReplicatedStorage.Shared.Modules.WeaponVisuals)
 local Settings = require(ReplicatedStorage.Shared.Modules.Settings)
+local Balance = require(ReplicatedStorage.Shared.Modules.Balance)
+local HitTest = require(ReplicatedStorage.Shared.Modules.HitTest)
 local AudioPlayer = require(script.Parent.Parent.Common.AudioPlayer)
 local CameraController = require(script.Parent.CameraController)
 local ProfileStore = require(script.Parent.Parent.Common.ProfileStore)
@@ -947,6 +949,17 @@ local function onProjectileFired(payload: unknown)
 		end)
 	end
 
+	-- Lemparan membawa lintasannya; tanpa `arc` bendanya terbang lurus.
+	local arc = data.arc
+	local arcTotal: number? = nil
+	local apex = 0
+	if type(arc) == "table" then
+		local total, peak = (arc :: any).total, (arc :: any).apex
+		if type(total) == "number" and type(peak) == "number" then
+			arcTotal, apex = total, peak
+		end
+	end
+
 	local travelled = 0
 	local lifetime = distance / speed
 	Debris:AddItem(part, lifetime + 0.2)
@@ -970,8 +983,14 @@ local function onProjectileFired(payload: unknown)
 		-- Berputar sambil terbang. Tiga benda yang dilempar di game ini
 		-- (kunci pas, tongkat, perisai) semuanya benda yang memang berputar
 		-- di udara, dan tanpa putaran lemparan terbaca sebagai peluru.
-		part.CFrame = CFrame.new(from + unit * travelled)
-			* CFrame.Angles(0, travelled * 0.6, travelled * 0.4)
+		local at = from + unit * travelled
+		if arcTotal ~= nil then
+			-- Server berangkat 1 stud di atas pinggang; tingginya digeser dari
+			-- situ sebanyak selisih lintasan terhadap tinggi tangan.
+			local height = HitTest.lobHeight(travelled, arcTotal, Balance.LOB_START_HEIGHT, apex)
+			at += Vector3.new(0, height - Balance.LOB_START_HEIGHT, 0)
+		end
+		part.CFrame = CFrame.new(at) * CFrame.Angles(0, travelled * 0.6, travelled * 0.4)
 	end)
 end
 

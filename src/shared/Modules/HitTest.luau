@@ -163,4 +163,29 @@ function HitTest.distanceToBounds(
 	return math.max(0, best)
 end
 
+-- Jauh lemparan dari sudut bidik. `lookY` adalah komponen Y arah kamera yang
+-- sudah dinormalisasi: menunduk melempar dekat, mendongak melempar jauh,
+-- seperti melempar batu.
+function HitTest.lobDistance(
+	lookY: number,
+	minDistance: number,
+	maxDistance: number,
+	lowPitch: number,
+	highPitch: number
+): number
+	local pitch = math.deg(math.asin(math.clamp(lookY, -1, 1)))
+	local ratio = math.clamp((pitch - lowPitch) / (highPitch - lowPitch), 0, 1)
+	return minDistance + (maxDistance - minDistance) * ratio
+end
+
+-- Tinggi benda yang dilempar di atas tanah setelah menempuh `along` dari
+-- `total` stud: berangkat setinggi `startHeight`, melambung, lalu mendarat.
+function HitTest.lobHeight(along: number, total: number, startHeight: number, apex: number): number
+	if total <= 0 then
+		return 0
+	end
+	local s = math.clamp(along / total, 0, 1)
+	return startHeight * (1 - s) + 4 * apex * s * (1 - s)
+end
+
 return HitTest

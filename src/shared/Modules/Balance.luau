@@ -97,6 +97,19 @@ Balance.MELEE_MIN_COS = 0.2 -- cos setengah sudut kerucut; 0.2 ~ 78 derajat
 Balance.SHOT_RADIUS = 3.5 -- setengah lebar jalur peluru pistol, dalam stud
 Balance.RANGED_RADIUS = 5 -- radius silinder di sekitar garis bidik
 
+--- Lemparan melambung (semua kemampuan `lob`). Jauhnya mengikuti sudut bidik
+--- kamera: LOW_PITCH derajat ke bawah jatuh di dekat kaki, HIGH_PITCH ke atas
+--- jatuh di jarak terjauh.
+Balance.LOB_MIN_DISTANCE = 4
+Balance.LOB_MAX_DISTANCE = 70
+Balance.LOB_LOW_PITCH = -50
+Balance.LOB_HIGH_PITCH = 10
+Balance.LOB_APEX_RATIO = 0.25 -- tinggi lambungan dibanding jauhnya
+Balance.LOB_APEX_MAX = 14
+Balance.LOB_START_HEIGHT = 4 -- tangan, diukur dari tanah
+Balance.LOB_HIT_HEIGHT = 6 -- di atas ini bolanya lewat di atas kepala musuh
+Balance.LOB_SPEED_SCALE = 0.6 -- batu lebih lambat daripada peluru
+
 -- Toko Match (M3). Efeknya ditambahkan secara linear, bukan dikalikan, supaya
 -- lima pembelian jadi 1.5x dan bukan 1.61x: harga tetap, efek tidak meledak,
 -- dan pemain bisa menghitung sendiri apa yang dia dapat.

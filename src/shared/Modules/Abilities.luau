@@ -791,9 +791,9 @@ local SETS: { [string]: Set } = {
 	-- patokan DPS yang berbeda (lihat "PENGECUALIAN KELUARGA GRANAT" di atas):
 	-- sekitar 50 DPS terhadap TIGA musuh, bukan terhadap satu.
 	--
-	-- Lemparan meledak di sentuhan pertama, musuh atau dinding, dan tidak
-	-- punya jarak minimum: musuh yang menempel pun kena, dan ledakannya tidak
-	-- melukai pemain. Dulu `minDistance` menjaga kelemahan senjata area (tidak
+	-- Lemparan melambung dan meledak saat mendarat, atau lebih dulu kalau
+	-- menyentuh musuh atau dinding. Jauhnya mengikuti bidikan, tanpa jarak
+	-- minimum, dan ledakannya tidak melukai pemain. Dulu `minDistance` menjaga kelemahan senjata area (tidak
 	-- berguna untuk musuh di depan wajah). Kelemahan itu sekarang tidak ada.
 	-- Kalau terasa terlalu kuat saat dimainkan, pilihannya jarak aktif: granat
 	-- baru bisa meledak sesudah menempuh sekian stud.
@@ -816,7 +816,7 @@ local SETS: { [string]: Set } = {
 			name = "Spawn",
 			slot = "light",
 			kind = "lob",
-			hint = "Lemparan pendek yang meledak di titik jatuh. Tidak bisa dilempar ke kaki sendiri.",
+			hint = "Lemparan melambung yang meledak saat mendarat. Bidik lebih tinggi untuk lebih jauh.",
 			damageMult = 0.75,
 			cooldown = 1.1,
 			range = 0,
@@ -886,7 +886,7 @@ local SETS: { [string]: Set } = {
 			name = "Trap",
 			slot = "light",
 			kind = "lob",
-			hint = "Lemparan pendek, ledakan sedang.",
+			hint = "Lemparan melambung, ledakan sedang.",
 			damageMult = 0.85,
 			cooldown = 1.1,
 			range = 0,

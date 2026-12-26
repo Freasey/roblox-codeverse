@@ -188,4 +188,19 @@ table.insert(cases, {
 	end,
 })
 
+table.insert(cases, {
+	name = "lemparan makin jauh saat bidikan makin tinggi, dan selalu mendarat",
+	run = function()
+		local function at(pitch: number): number
+			return HitTest.lobDistance(math.sin(math.rad(pitch)), 4, 70, -50, 10)
+		end
+		assertEquals(at(-80), 4, "menunduk penuh")
+		assertEquals(at(40), 70, "mendongak")
+		assert(at(-30) < at(-10), "makin tinggi makin jauh")
+		assertEquals(HitTest.lobHeight(0, 40, 4, 10), 4, "berangkat dari tangan")
+		assertEquals(HitTest.lobHeight(20, 40, 4, 10), 12, "puncak di tengah")
+		assertEquals(HitTest.lobHeight(40, 40, 4, 10), 0, "mendarat")
+	end,
+})
+
 return cases

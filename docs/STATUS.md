@@ -1614,3 +1614,18 @@ kebiasaan itu akan menelan kegagalan yang sungguhan juga.
   `MarketplaceService`). Kegagalan di sana menjatuhkan seluruh script yang
   me-require-nya dengan pesan menyesatkan "Requested module experienced an
   error while loading".
+
+## 4.ap Granat melambung seperti lempar batu
+
+Permintaan Daffa: granat jangan terbang lurus seperti peluru. Semua kemampuan
+`lob` (keluarga Granat, ditambah Backdoor dan Tarpit) sekarang:
+
+- Melambung. Tinggi lambungan 25% dari jauhnya, paling tinggi 14 stud.
+- Jauhnya mengikuti bidikan: menunduk 50 derajat jatuh 4 stud, mendongak
+  10 derajat jatuh 70 stud. Dinding arena tetap memotongnya.
+- Meledak saat mendarat, atau lebih dulu kalau menyentuh musuh selagi setinggi
+  badannya. Saat di puncak lambungan dia lewat di atas kepala musuh.
+- Kecepatan datarnya 60% dari `projectileSpeed`.
+
+Semua angkanya di `Balance.LOB_*`. **Belum dicoba di Studio**, terutama apakah
+sudut bidiknya terasa pas. Lemparan Wrench, Rod, dan Shield tidak berubah.
