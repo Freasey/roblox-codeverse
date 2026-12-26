@@ -1678,3 +1678,36 @@ jarak jauh selama klik kanan ditahan.
 Rumus lintasannya pindah ke `shared/Modules/Lob.luau`, dipakai server dan
 `AimGuideController`. Garisnya tidak meramal musuh yang menghadang: bom tetap
 bisa meledak lebih awal. **Belum dicoba di Studio.**
+
+## 4.as Bar kemampuan menampilkan kemampuan Wrench untuk semua keluarga
+
+Playtest 2026-12-26: pemain yang membawa Granat membaca empat kemampuan
+Wrench di bar bawah layarnya.
+
+Yang bohong cuma layarnya. Server sudah benar sejak awal:
+`FormService.weaponIdFor` mengembalikan bentuk yang terkunci, atau PANGKAL
+KELUARGA yang dibawa pemain dari lobby selama belum terkunci. Client-lah yang
+menebak sendiri, dan `AbilityBarController.currentWeaponId` menebak dengan
+`state.formId or "weapon_starter"` -- padahal `formId` baru terisi di wave 5.
+Jadi selama empat wave pertama semua orang, keluarga apa pun, jatuh ke Patch
+Wrench. Tombolnya tetap berfungsi dan damage-nya tetap benar, karena yang
+menjalankan kemampuan adalah server; yang salah namanya saja.
+
+Sekarang `weaponId` ikut dikirim di muatan `FormState` dan client membacanya
+apa adanya. Satu field, bukan perhitungan baru di client: client yang
+menyimpulkan sendiri persis itulah sebab bug ini.
+
+## 4.at Pilihan peningkatan bisa dengan tombol 1, 2, 3
+
+Panel pilihan muncul lima kali per match, dan selama terbuka kursor dilepas
+dari tengah layar. Harganya bukan satu klik melainkan lima kali melepas
+bidikan, mencari kursor, mengklik, lalu mengunci bidikan lagi, semuanya di
+tengah wave dengan hitungan mundur berjalan.
+
+Angka 1, 2, 3 sekarang memilih HP, Kecepatan, dan Damage, dalam urutan
+`FormRules.STATS`. Mouse tidak dicabut, dan angkanya ditulis di depan nama
+tiap tombol supaya pintasannya ditemukan sendiri.
+
+Kedua jalan masuk lewat satu fungsi `choose`, yang memeriksa panel sedang
+terbuka DAN stat itu ada di daftar `available` dari server. Penolakan yang
+tidak pernah terlihat pemain bukan penjagaan, cuma lalu lintas.

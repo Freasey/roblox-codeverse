@@ -47,6 +47,9 @@ export type FormState = {
 	headingTo: string?,
 	-- Bentuk yang sudah terkunci, nil sebelum wave 5.
 	formId: string?,
+	-- Senjata yang berlaku sekarang: `formId` kalau sudah terkunci, pangkal
+	-- keluarga yang dibawa dari lobby kalau belum. Selalu terisi.
+	weaponId: string?,
 	grants: number,
 }
 

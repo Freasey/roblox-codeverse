@@ -64,12 +64,22 @@ local gui: ScreenGui? = nil
 local slots: { [string]: Slot } = {}
 local shownWeaponId: string? = nil
 
+-- Senjata yang kemampuannya sedang digambar bar ini.
+--
+-- `weaponId` datang dari server dan sudah berisi jawaban yang benar: bentuk
+-- yang terkunci, atau pangkal keluarga yang dibawa pemain dari lobby.
+--
+-- Dulu yang dibaca cuma `formId`, dan `formId` masih nil sampai wave 5. Jadi
+-- selama empat wave pertama SEMUA orang jatuh ke `weapon_starter`: pemain
+-- Granat melihat empat kemampuan Wrench di layarnya, sementara server
+-- menjalankan kemampuan Granat yang benar. Tombolnya betul, namanya bohong --
+-- dan tidak ada error di mana pun karena kedua senjata sama-sama ada.
 local function currentWeaponId(): string
 	local state = MatchStore.getFormState()
 	if state == nil then
 		return "weapon_starter"
 	end
-	return state.formId or "weapon_starter"
+	return state.weaponId or state.formId or "weapon_starter"
 end
 
 local function build()

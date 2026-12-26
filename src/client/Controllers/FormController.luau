@@ -21,6 +21,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local Abilities = require(Shared.Modules.Abilities)
@@ -95,6 +96,39 @@ local function countOf(picks: { [string]: number }, stat: string): number
 	return if type(value) == "number" then value else 0
 end
 
+-- Tombol angka untuk tiap pilihan, dalam urutan `FormRules.STATS`.
+--
+-- Panel ini muncul lima kali per match, tiap kali dengan hitungan mundur
+-- belasan detik, dan selama dia terbuka kursor dilepas dari tengah layar
+-- (`InputController.uiWantsMouse`). Jadi harganya bukan cuma satu klik:
+-- pemain melepas bidikan, mencari kursor, mengarahkannya, mengklik, lalu
+-- mengunci bidikan lagi -- lima kali, di tengah wave. Angka 1/2/3 membuat
+-- pilihan itu selesai tanpa tangan kanan meninggalkan posisinya.
+--
+-- Mouse TIDAK dicabut. Tombolnya tetap tombol, dan angkanya ditulis di
+-- depan namanya supaya pintasannya ditemukan sendiri tanpa perlu diajarkan.
+local NUMBER_KEYS: { Enum.KeyCode } = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }
+
+-- Satu pintu untuk dua jalan masuk, klik dan tombol angka.
+--
+-- Penjagaannya ada di sini dan bukan di pemanggilnya karena keduanya butuh
+-- penjagaan yang SAMA: panel sedang terbuka, dan stat itu memang masih boleh
+-- dipilih menurut server. Tanpa ini tombol angka bisa mengirim pilihan saat
+-- panel tertutup -- server menolaknya, tapi penolakan yang tidak pernah
+-- terlihat pemain adalah lalu lintas yang tidak membeli apa pun.
+local function choose(stat: string)
+	local state = MatchStore.getFormState()
+	if state == nil or not state.pending then
+		return
+	end
+	for _, allowed in state.available do
+		if allowed == stat then
+			Remotes.Events.ChooseStat:FireServer(stat)
+			return
+		end
+	end
+end
+
 local function build()
 	if gui ~= nil then
 		return
@@ -139,7 +173,7 @@ local function build()
 			stat,
 			UDim2.fromOffset(x, 80),
 			UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
-			string.format("%s\n%s", LABELS[stat] or stat, describe(stat))
+			string.format("[%d]  %s\n%s", index, LABELS[stat] or stat, describe(stat))
 		)
 		button.TextWrapped = true
 
@@ -154,7 +188,7 @@ local function build()
 		pips.TextXAlignment = Enum.TextXAlignment.Center
 
 		button.MouseButton1Click:Connect(function()
-			Remotes.Events.ChooseStat:FireServer(stat)
+			choose(stat)
 		end)
 
 		cards[stat] = { button = button, pips = pips }
@@ -276,6 +310,24 @@ function FormController.start()
 	end)
 
 	RunService.RenderStepped:Connect(tick)
+
+	-- `processed` true berarti input sudah dipakai UI, misalnya pemain sedang
+	-- mengetik di kotak chat. Angka 1 di dalam kalimat chat tidak boleh ikut
+	-- memilih peningkatan permanen.
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if processed then
+			return
+		end
+		for index, key in NUMBER_KEYS do
+			if input.KeyCode == key then
+				local stat = FormRules.STATS[index]
+				if stat ~= nil then
+					choose(stat)
+				end
+				return
+			end
+		end
+	end)
 end
 
 return FormController

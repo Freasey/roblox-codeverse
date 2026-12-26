@@ -108,8 +108,9 @@ end
 
 -- Bentuk senjata yang berlaku untuk pemain ini SEKARANG.
 --
--- Sebelum wave 5 jawabannya selalu Patch Wrench, walaupun pilihannya sudah
--- menentukan bentuk apa yang akan dia dapat. Itu disengaja: pilihan ketiga
+-- Sebelum wave 5 jawabannya selalu PANGKAL KELUARGA yang dia bawa dari
+-- lobby -- Patch Wrench, Packet Rifle, atau Fork Bomb -- walaupun pilihannya
+-- sudah menentukan bentuk apa yang akan dia dapat. Itu disengaja: pilihan ketiga
 -- yang langsung mengganti senjata di tengah wave 3 akan membuat dua pemain
 -- dengan pilihan sama memegang senjata berbeda cuma karena yang satu memilih
 -- lebih cepat.
@@ -196,6 +197,13 @@ local function broadcastTo(player: Player)
 		-- pilihan, itu undian.
 		headingTo = Families.headingTo(familySource(player.UserId), entry.picks),
 		formId = entry.formId,
+		-- Senjata yang BERLAKU sekarang: bentuk yang sudah terkunci, atau
+		-- pangkal keluarganya selama belum. Dikirim walaupun client bisa
+		-- menebaknya, karena tebakan itulah yang dulu salah: tanpa field ini
+		-- `AbilityBarController` jatuh ke `weapon_starter` untuk semua orang,
+		-- dan pemain Granat membaca empat kemampuan Wrench di layarnya
+		-- sementara server menjalankan kemampuan Granat yang benar.
+		weaponId = FormService.weaponIdFor(player.UserId),
 		grants = entry.grants,
 	})
 end
