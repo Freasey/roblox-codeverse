@@ -20,12 +20,17 @@ export type Plan = {
 	apex: number,
 }
 
--- (x, z) titik berangkat, (lookX, lookZ) arah bidik mendatar. Sudut tengadah
--- kamera TIDAK ikut dibaca: lemparan selalu sejauh `LOB_DISTANCE`, dan yang
--- memperpendeknya cuma dinding di depan. Apa pun yang kena di tengah jalan
--- diurus server, bukan rencana ini.
-function Lob.plan(x: number, z: number, lookX: number, lookZ: number): Plan
-	local total = Balance.LOB_DISTANCE
+-- (x, z) titik berangkat, (lookX, lookY, lookZ) arah bidik yang sudah
+-- dinormalisasi. Sudut tengadah mengatur jarak, dinding memotongnya, dan apa
+-- pun yang kena di tengah jalan diurus server, bukan rencana ini.
+function Lob.plan(x: number, z: number, lookX: number, lookY: number, lookZ: number): Plan
+	local total = HitTest.lobDistance(
+		lookY,
+		Balance.LOB_MIN_DISTANCE,
+		Balance.LOB_MAX_DISTANCE,
+		Balance.LOB_LOW_PITCH,
+		Balance.LOB_HIGH_PITCH
+	)
 	return {
 		total = total,
 		reach = math.min(total, HitTest.distanceToBounds(x, z, lookX, lookZ, Lob.WALL_INSIDE)),

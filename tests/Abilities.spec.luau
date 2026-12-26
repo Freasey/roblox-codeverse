@@ -191,6 +191,33 @@ table.insert(cases, {
 })
 
 table.insert(cases, {
+	name = "lemparan makin jauh saat bidikan makin tinggi, tanpa pernah jatuh di kaki",
+	run = function()
+		local function at(pitch: number): number
+			return HitTest.lobDistance(
+				math.sin(math.rad(pitch)),
+				Balance.LOB_MIN_DISTANCE,
+				Balance.LOB_MAX_DISTANCE,
+				Balance.LOB_LOW_PITCH,
+				Balance.LOB_HIGH_PITCH
+			)
+		end
+		assertEquals(at(-80), Balance.LOB_MIN_DISTANCE, "menunduk penuh")
+		assertEquals(at(40), Balance.LOB_MAX_DISTANCE, "mendongak")
+		assert(at(-30) < at(-10), "makin tinggi makin jauh")
+
+		-- Lantainya yang dipatok, bukan cuma urutannya. Bidikan menunduk
+		-- adalah bidikan yang PALING SERING dipakai saat bertarung, dan
+		-- lemparan sependek radius ledakannya sendiri akan mengenai
+		-- pelemparnya. Pernah terjadi: lantainya 4 stud.
+		assert(
+			Balance.LOB_MIN_DISTANCE >= 20,
+			string.format("lemparan terpendek cuma %d stud", Balance.LOB_MIN_DISTANCE)
+		)
+	end,
+})
+
+table.insert(cases, {
 	name = "lintasan lemparan berangkat dari tangan dan selalu mendarat",
 	run = function()
 		assertEquals(HitTest.lobHeight(0, 40, 4, 10), 4, "berangkat dari tangan")
@@ -202,13 +229,8 @@ table.insert(cases, {
 table.insert(cases, {
 	name = "rencana lemparan mendarat di tanah dan dipotong dinding",
 	run = function()
-		-- Jauhnya TIDAK ikut sudut bidik. Menunduk penuh dulu memendekkan
-		-- lemparan jadi 4 stud, dan itu berarti bom yang meledak di kaki
-		-- pemiliknya sendiri setiap kali dia melihat ke arah musuh.
-		local free = Lob.plan(0, 0, 1, 0)
-		local down = Lob.plan(0, 0, 1, 0)
-		assertEquals(free.total, Balance.LOB_DISTANCE, "sejauh satu lemparan penuh")
-		assertEquals(down.total, free.total, "menunduk tidak memendekkan")
+		local free = Lob.plan(0, 0, 1, 0.2, 0)
+		assertEquals(free.total, Balance.LOB_MAX_DISTANCE, "mendongak sejauh maksimum")
 		assertEquals(free.reach, Lob.WALL_INSIDE, "dinding memotong")
 		assertEquals(Lob.rise(free, 0), 0, "berangkat dari tangan")
 		assertEquals(Lob.rise(free, free.total), -4, "turun sampai tanah")

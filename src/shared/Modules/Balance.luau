@@ -100,19 +100,26 @@ Balance.RANGED_RADIUS = 5 -- radius silinder di sekitar garis bidik
 --- Lemparan melambung (semua kemampuan `lob`). Jauhnya mengikuti sudut bidik
 --- kamera: LOW_PITCH derajat ke bawah jatuh di dekat kaki, HIGH_PITCH ke atas
 --- jatuh di jarak terjauh.
--- Jauh lemparan, dan dia TIDAK mengikuti sudut bidik.
+-- Jauh lemparan: mengikuti sudut bidik, dengan LANTAI yang jauh.
 --
--- Versi pertama memetakan sudut kamera ke jarak: menunduk melempar pendek,
--- mendongak melempar jauh. Yang terjadi di tangan pemain adalah bom yang
--- jatuh di kakinya sendiri, karena saat bertarung orang melihat ke arah
--- musuh yang di depan dan agak di bawah, bukan ke langit. Senjata yang
--- meledak di kaki pemiliknya setiap kali dipakai dengan benar bukan senjata
--- yang sulit, dia senjata yang rusak.
+-- Versi pertama memetakan sudut 4 sampai 70 stud. Yang terjadi di tangan
+-- pemain adalah bom yang jatuh di kakinya sendiri, karena saat bertarung
+-- orang melihat ke arah musuh yang di depan dan agak di bawah, bukan ke
+-- langit, jadi sudut menunduk justru yang paling sering dipakai.
 --
--- Sekarang lemparannya selalu sejauh ini, dan yang menghentikannya adalah
--- benda: musuh yang dihantam di tengah jalan, atau dinding. Pemain membidik
--- ARAH, bukan jarak.
-Balance.LOB_DISTANCE = 70
+-- Versi kedua membuang sudut bidik sama sekali dan selalu melempar 70 stud.
+-- Itu memperbaiki satu keluhan dan membuat keluhan lain: jaraknya tidak bisa
+-- diatur sama sekali, dan senjata lempar tanpa kendali jarak cuma punya satu
+-- cara dipakai.
+--
+-- Yang berlaku sekarang keduanya: sudut tetap mengatur jarak, tapi dasarnya
+-- 28 stud, cukup jauh untuk tidak pernah mengenai pelemparnya sendiri walau
+-- dia membidik ke kakinya. Apa pun yang dihantam di tengah jalan tetap
+-- menghentikannya lebih awal.
+Balance.LOB_MIN_DISTANCE = 28
+Balance.LOB_MAX_DISTANCE = 70
+Balance.LOB_LOW_PITCH = -50
+Balance.LOB_HIGH_PITCH = 10
 Balance.LOB_APEX_RATIO = 0.25 -- tinggi lambungan dibanding jauhnya
 Balance.LOB_APEX_MAX = 14
 Balance.LOB_START_HEIGHT = 4 -- tangan, diukur dari tanah

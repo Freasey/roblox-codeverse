@@ -1876,3 +1876,20 @@ menghentikannya adalah benda: musuh yang dihantam di tengah jalan, atau
 dinding. Pemain membidik ARAH, bukan jarak. `HitTest.lobDistance` ikut dihapus
 karena tidak ada lagi yang memanggilnya, dan garis bidik di client mengikuti
 sendiri karena dia memakai `Lob.plan` yang sama.
+
+## 4.ay Jarak lemparan: sudut bidik kembali, dengan lantai yang jauh
+
+Membuang sudut bidik dari rumus lemparan (4.ax) memperbaiki satu keluhan dan
+membuat keluhan lain pada playtest yang sama: "arah senjatanya jadi gabisa
+diatur sama sekali". Betul. Senjata lempar yang jaraknya tetap cuma punya
+satu cara dipakai, dan membidik jadi tidak ada artinya selain memilih arah
+mata angin.
+
+Dua keluhan itu tidak saling bertentangan, yang salah cuma angkanya. Sudut
+bidik sekarang kembali mengatur jarak, 28 sampai 70 stud, bukan 4 sampai 70.
+28 adalah lantainya: cukup jauh untuk tidak pernah mengenai pelempar walau
+dia membidik ke kakinya sendiri, dan tetap cukup dekat untuk dipakai
+melempar musuh yang sudah merapat.
+
+Yang dipatok di test bukan cuma urutan "makin tinggi makin jauh", melainkan
+lantainya sendiri, karena itu yang rusak dua kali.
