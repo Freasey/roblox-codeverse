@@ -1667,3 +1667,14 @@ keduanya memang sama sampai pemain menyorot senjata lain tanpa memakainya.
 Sekarang dia membaca `viewing`, variabel yang sama dengan yang sudah dipakai
 modal "Apa ini di dunia nyata?" di pojok seberangnya. Jadi dua lencana di
 panel yang sama kini bercerita tentang senjata yang sama.
+
+## 4.aq Garis bidik untuk keluarga Granat
+
+Pemegang Fork Bomb dan evolusinya sekarang melihat lintasan lemparan sebagai
+titik-titik dan lingkaran seluas ledakan di titik jatuhnya, hanya di layarnya
+sendiri. Lingkarannya mengikuti radius serangan ringan, atau radius serangan
+jarak jauh selama klik kanan ditahan.
+
+Rumus lintasannya pindah ke `shared/Modules/Lob.luau`, dipakai server dan
+`AimGuideController`. Garisnya tidak meramal musuh yang menghadang: bom tetap
+bisa meledak lebih awal. **Belum dicoba di Studio.**

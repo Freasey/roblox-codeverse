@@ -28,10 +28,10 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Abilities = require(Shared.Modules.Abilities)
-local ArenaLayout = require(Shared.Modules.ArenaLayout)
 local Balance = require(Shared.Modules.Balance)
 local CombatEffects = require(Shared.Modules.CombatEffects)
 local HitTest = require(Shared.Modules.HitTest)
+local Lob = require(Shared.Modules.Lob)
 local Poses = require(Shared.Modules.Poses)
 local RateLimit = require(Shared.Modules.RateLimit)
 local Remotes = require(Shared.Remotes)
@@ -111,8 +111,7 @@ type Projectile = {
 local projectiles: { Projectile } = {}
 local nextVisualId = 0
 
--- Dinding arena setebal 2 stud, jadi permukaan dalamnya 1 stud dari sumbunya.
-local WALL_INSIDE = ArenaLayout.WALL_EXTENT - 1
+local WALL_INSIDE = Lob.WALL_INSIDE
 
 local function distanceToWall(origin: Vector3, direction: Vector3): number
 	return HitTest.distanceToBounds(origin.X, origin.Z, direction.X, direction.Z, WALL_INSIDE)
@@ -784,16 +783,9 @@ local function runLob(player: Player, ability: Abilities.Ability, direction: Vec
 
 		local aim = flatAim(direction, rootPart)
 		local origin = rootPart.Position + Vector3.new(0, 1, 0)
-		local total = HitTest.lobDistance(
-			direction.Y,
-			Balance.LOB_MIN_DISTANCE,
-			Balance.LOB_MAX_DISTANCE,
-			Balance.LOB_LOW_PITCH,
-			Balance.LOB_HIGH_PITCH
-		)
-		-- Dinding memotong lemparan yang lebih jauh daripada arenanya.
-		local reach = math.min(total, distanceToWall(origin, aim))
-		local apex = math.min(total * Balance.LOB_APEX_RATIO, Balance.LOB_APEX_MAX)
+		-- Rumus yang sama dengan garis bidik di client.
+		local plan = Lob.plan(origin.X, origin.Z, direction.X, direction.Y, direction.Z)
+		local total, reach, apex = plan.total, plan.reach, plan.apex
 		nextVisualId += 1
 
 		Remotes.Events.ProjectileFired:FireAllClients({

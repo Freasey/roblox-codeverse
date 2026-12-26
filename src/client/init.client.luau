@@ -20,6 +20,7 @@ local Controllers = script.Controllers
 -- kalau nama node di project file sama dengan nama folder yang ada di disk.
 local Common = script.Common
 local AbilityBarController = require(Controllers.AbilityBarController)
+local AimGuideController = require(Controllers.AimGuideController)
 local AudioController = require(Controllers.AudioController)
 local CameraController = require(Controllers.CameraController)
 local CharacterAnimatorController = require(Controllers.CharacterAnimatorController)
@@ -84,6 +85,7 @@ StanceController.start()
 -- toko match, dan layar hasil.
 HudController.start()
 InputController.start()
+AimGuideController.start()
 ResultController.start()
 AbilityBarController.start()
 FormController.start()

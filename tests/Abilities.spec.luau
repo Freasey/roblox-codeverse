@@ -6,6 +6,7 @@
 -- keempat slotnya, dan serangan ringan yang DPS-nya jauh dari patokan.
 
 local Abilities = require("../src/shared/Modules/Abilities")
+local Lob = require("../src/shared/Modules/Lob")
 local HitTest = require("../src/shared/Modules/HitTest")
 local FormRules = require("../src/shared/Modules/FormRules")
 local Weapons = require("../src/shared/Modules/Weapons")
@@ -200,6 +201,17 @@ table.insert(cases, {
 		assertEquals(HitTest.lobHeight(0, 40, 4, 10), 4, "berangkat dari tangan")
 		assertEquals(HitTest.lobHeight(20, 40, 4, 10), 12, "puncak di tengah")
 		assertEquals(HitTest.lobHeight(40, 40, 4, 10), 0, "mendarat")
+	end,
+})
+
+table.insert(cases, {
+	name = "rencana lemparan mendarat di tanah dan dipotong dinding",
+	run = function()
+		local free = Lob.plan(0, 0, 1, 0.2, 0)
+		assertEquals(free.total, 70, "mendongak sejauh maksimum")
+		assertEquals(free.reach, Lob.WALL_INSIDE, "dinding memotong")
+		assertEquals(Lob.rise(free, 0), 0, "berangkat dari tangan")
+		assertEquals(Lob.rise(free, free.total), -4, "turun sampai tanah")
 	end,
 })
 
