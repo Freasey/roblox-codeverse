@@ -1629,3 +1629,26 @@ Permintaan Daffa: granat jangan terbang lurus seperti peluru. Semua kemampuan
 
 Semua angkanya di `Balance.LOB_*`. **Belum dicoba di Studio**, terutama apakah
 sudut bidiknya terasa pas. Lemparan Wrench, Rod, dan Shield tidak berubah.
+
+## 4.aq Pemain tidak bisa bergerak: kunci bahu membuang kecepatan tiap frame
+
+Playtest 2026-12-26: karakter berdiri kaku di arena. Kamera tetap berputar
+normal, tidak ada error di konsol, dan tidak ada satu baris pun yang menulis
+`WalkSpeed = 0` selain cabang "terpaku" di `MovementService` yang selalu
+berbatas waktu.
+
+Sebabnya kunci bahu di `InputController.stepShoulderLock`. Dia menulis
+`root.CFrame` tiap RenderStepped supaya badan menghadap arah kamera, dan
+menulis CFrame ke sebuah assembly MENGHAPUS kecepatannya. Jadi tiap frame
+kecepatan jalan yang baru diberikan Humanoid, dorongan lompat, dan
+`AssemblyLinearVelocity` yang ditulis server untuk dash sama-sama dibuang
+sebelum sempat memindahkan siapa pun.
+
+Kenapa baru ketahuan sekarang: baris itu lahir bersama kunci bahu di
+`64cfdd1`, jauh sebelum playtest pertama yang benar-benar mencoba berjalan.
+Gejalanya juga tidak terbaca sebagai bug gerak, melainkan seperti game yang
+nge-lag, karena kameranya tetap mulus.
+
+Perbaikannya menyimpan `AssemblyLinearVelocity` sebelum penulisan dan
+mengembalikannya sesudahnya. Kecepatan PUTAR sengaja dibiarkan terhapus: arah
+badan di sini ditentukan kamera, bukan fisika.

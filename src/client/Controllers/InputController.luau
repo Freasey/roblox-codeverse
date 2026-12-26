@@ -176,7 +176,23 @@ local function stepShoulderLock()
 	if flat.Magnitude < 1e-3 then
 		return
 	end
+	-- MENULIS CFrame KE SEBUAH ASSEMBLY MENGHAPUS KECEPATANNYA.
+	--
+	-- Baris di bawah berjalan tiap frame, jadi tanpa penjagaan ini dia
+	-- membuang kecepatan yang baru saja diberikan Humanoid untuk berjalan,
+	-- dorongan vertikal dari lompat, dan `AssemblyLinearVelocity` yang ditulis
+	-- server untuk dash -- semuanya, setiap frame, sebelum sempat memindahkan
+	-- siapa pun. Gejalanya bukan gerak yang lambat melainkan pemain yang
+	-- BERDIRI KAKU sementara kamera tetap berputar normal, dan tidak ada satu
+	-- error pun yang muncul di mana pun.
+	--
+	-- Kecepatan disimpan sebelum penulisan dan dikembalikan sesudahnya.
+	-- Hanya yang linear: kecepatan PUTAR memang sengaja dibiarkan terhapus,
+	-- karena arah badan di sini ditentukan kamera, bukan fisika, dan
+	-- mengembalikannya berarti badan terus berputar melawan baris ini.
+	local velocity = root.AssemblyLinearVelocity
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+	root.AssemblyLinearVelocity = velocity
 end
 
 function InputController.start()
