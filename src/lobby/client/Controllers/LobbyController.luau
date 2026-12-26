@@ -654,10 +654,16 @@ local function refreshEvoCards()
 	local data = ProfileStore.get()
 	local used = if data ~= nil then (data :: any).formsUsed else nil
 
-	-- Keluarga yang sedang dipilih, dibaca dari senjata yang dipakai pemain.
-	-- Tiga kartu di bawah ini adalah tiga bentuk KELUARGA ITU, bukan tiga bentuk
-	-- yang sama untuk semua orang.
-	local family = Families.ofOrDefault(if data ~= nil then data.equippedWeapon else "")
+	-- Keluarga dibaca dari senjata yang sedang DILIHAT, bukan yang sedang
+	-- dipakai. Tiga kartu di bawah ini adalah tiga bentuk KELUARGA ITU, bukan
+	-- tiga bentuk yang sama untuk semua orang.
+	--
+	-- Dulu yang dibaca `data.equippedWeapon`, dan itu salah begitu keduanya
+	-- berbeda: lencana EVOLUSI tinggal di panel kanan, panel itu menggambarkan
+	-- senjata yang sedang dilihat, dan pemain yang menyorot Packet Rifle sambil
+	-- memakai Fork Bomb membuka modal yang menjanjikan tiga bentuk GRANAT.
+	-- Tidak ada error, cuma modal yang bercerita tentang senjata lain.
+	local family = Families.ofOrDefault(viewing)
 
 	local label = evoSubtitle
 	if label ~= nil then

@@ -1652,3 +1652,18 @@ nge-lag, karena kameranya tetap mulus.
 Perbaikannya menyimpan `AssemblyLinearVelocity` sebelum penulisan dan
 mengembalikannya sesudahnya. Kecepatan PUTAR sengaja dibiarkan terhapus: arah
 badan di sini ditentukan kamera, bukan fisika.
+
+## 4.ar Modal Evolusi menampilkan keluarga yang salah
+
+Playtest 2026-12-26: menyorot Packet Rifle di Loadout lalu menekan lencana
+EVOLUSI membuka modal yang berbicara tentang Fork Bomb, lengkap dengan tiga
+bentuk Granat.
+
+`refreshEvoCards` membaca `data.equippedWeapon`, senjata yang sedang DIPAKAI,
+sementara lencana EVOLUSI tinggal di panel detail, yang menggambarkan senjata
+yang sedang DILIHAT. Selama keduanya sama tidak ada yang terlihat salah, dan
+keduanya memang sama sampai pemain menyorot senjata lain tanpa memakainya.
+
+Sekarang dia membaca `viewing`, variabel yang sama dengan yang sudah dipakai
+modal "Apa ini di dunia nyata?" di pojok seberangnya. Jadi dua lencana di
+panel yang sama kini bercerita tentang senjata yang sama.
