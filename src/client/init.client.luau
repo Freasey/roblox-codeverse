@@ -24,6 +24,7 @@ local AimGuideController = require(Controllers.AimGuideController)
 local AudioController = require(Controllers.AudioController)
 local CameraController = require(Controllers.CameraController)
 local CharacterAnimatorController = require(Controllers.CharacterAnimatorController)
+local DeathController = require(Controllers.DeathController)
 local FxController = require(Controllers.FxController)
 local HudController = require(Controllers.HudController)
 local InfoCardController = require(Controllers.InfoCardController)
@@ -89,6 +90,12 @@ AimGuideController.start()
 ResultController.start()
 AbilityBarController.start()
 FormController.start()
+
+-- Layar tunggu respawn. Boleh di mana saja dalam urutan ini: dia cuma
+-- menyambung `CharacterAdded` milik pemain lokal dan tidak dibaca controller
+-- lain. Ditaruh sesudah HUD supaya DisplayOrder-nya yang menentukan apa yang
+-- di atas apa, bukan urutan pembuatan ScreenGui-nya.
+DeathController.start()
 InfoCardController.start()
 TutorialController.start()
 

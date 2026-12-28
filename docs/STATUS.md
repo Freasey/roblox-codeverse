@@ -1974,3 +1974,37 @@ puluhan kali tanpa guna.
 
 Belum ada hitung mundur di layar selama 10 detik itu. Roblox tidak menampilkan
 apa pun sendiri, jadi yang terlihat pemain cuma layar diam.
+
+## 4.bb Hitung mundur di layar selama menunggu hidup lagi
+
+LATAR
+
+Respawn dipegang server, lewat dua properti `Players` yang disetel
+`MatchService.start()` (4.ba). Roblox yang menghitung mundur sepuluh detiknya,
+bukan client. Yang TIDAK dilakukan Roblox adalah menampilkan hitungan itu: yang
+dilihat pemain cuma kamera yang terlepas dari badannya dan layar yang diam,
+tanpa satu tanda pun bahwa dia akan kembali.
+
+YANG BERUBAH
+
+`src/client/Controllers/DeathController.luau`, satu layar tunggu dengan tirai
+gelap, judul "KONEKSI TERPUTUS", angka detik besar, dan satu baris pengingat
+bahwa Core tetap diserang selama pemain tidak ada.
+
+Angkanya CERMIN, bukan sumber kebenaran. Dia dihitung dari
+`Balance.RESPAWN_SECONDS`, konstanta yang sama yang dipakai server untuk
+menyetel `RespawnTime`, jadi dua-duanya bergeser bersama kalau angkanya diubah.
+Yang mengakhiri layar ini tetap kedatangan karakter baru (`CharacterAdded`),
+bukan hitungannya sampai nol. Kalau hitungannya habis lebih dulu, misalnya
+server lag, teksnya berganti jadi "memuat ulang karakter" dan layarnya TIDAK
+menghilang: layar yang hilang sementara pemain masih mati adalah kebohongan
+yang lebih buruk daripada menunggu.
+
+DisplayOrder 30: di bawah layar hasil (40), di atas tutorial (25). Kalau match
+berakhir sementara pemain mati, yang harus dia baca adalah hasil match, bukan
+hitung mundur yang tidak akan pernah selesai.
+
+Dua keadaan yang gampang terlewat dan ditangani: kematian yang terkirim dua
+kali tidak mengulang hitungannya dari sepuluh, dan karakter yang sudah mati
+sebelum `Died` sempat disambung tetap memunculkan layarnya lewat pemeriksaan
+`Health <= 0`.
