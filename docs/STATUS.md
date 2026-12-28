@@ -1939,3 +1939,38 @@ yang terlihat di client tidak lagi dihapus saat jarak datarnya habis,
 melainkan menunggu kabar `stop` dari server. Dan garis bidik menyusuri
 lintasannya ruas demi ruas dengan raycast, sehingga lingkaran ledakannya
 mendarat di lantai yang benar, bukan melayang setinggi kaki pemain.
+
+## 4.ba Mati lalu hidup lagi setelah 10 detik
+
+PERMINTAAN DAFFA: "ketika karakter mati, buat dia hidup lagi dengan menunggu
+10 detik".
+
+LATAR
+
+Respawn di Roblox bukan sesuatu yang harus ditulis sendiri. Players punya dua
+properti yang mengaturnya: `CharacterAutoLoads`, yang menentukan apakah
+karakter dimuat ulang sama sekali, dan `RespawnTime`, berapa detik jedanya.
+Keduanya tinggal di PROPERTI PLACE, bukan di file mana pun di repo ini.
+
+Di situ letak jebakannya. Place lobby memang sengaja menyetel
+`CharacterAutoLoads` ke false, karena di lobby tidak ada karakter sama sekali,
+cuma kamera dan menu. Kalau nilai itu pernah ikut tersimpan di place arena,
+entah lewat Studio atau lewat satu build yang salah, pemain yang mati di arena
+akan tinggal mati selamanya, dan tidak ada satu baris kode pun di repo ini
+yang bisa ditunjuk sebagai sebabnya saat dicari.
+
+YANG BERUBAH
+
+`Balance.RESPAWN_SECONDS` jadi 10, dari 5.
+
+`MatchService.start()` sekarang juga menyatakan `Players.CharacterAutoLoads =
+true`, bersebelahan dengan baris yang menyetel `RespawnTime`. Arena menyatakan
+kebalikannya lobby sendiri, bukan mengandalkan default, supaya angka 10 detik
+itu benar-benar berarti sesuatu dan bukan jeda menuju kematian permanen.
+
+Dua-duanya disetel sekali di `start()`, bukan per pemain di `CharacterAdded`:
+ini properti layanan, dan menyetelnya per karakter berarti menyetelnya ulang
+puluhan kali tanpa guna.
+
+Belum ada hitung mundur di layar selama 10 detik itu. Roblox tidak menampilkan
+apa pun sendiri, jadi yang terlihat pemain cuma layar diam.

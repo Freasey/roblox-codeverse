@@ -643,6 +643,16 @@ function MatchService.start()
 	-- CharacterAdded berarti menyetelnya ulang puluhan kali tanpa guna.
 	Players.RespawnTime = Balance.RESPAWN_SECONDS
 
+	-- Dan yang MEMBUAT angka itu terpakai: Roblox hanya memuat ulang karakter
+	-- sendiri kalau `CharacterAutoLoads` bernilai true. Properti itu tinggal di
+	-- properti place, bukan di file mana pun di repo ini, jadi satu place yang
+	-- pernah disetel false akan membiarkan pemain mati selamanya tanpa ada satu
+	-- baris kode pun yang bisa ditunjuk sebagai sebabnya. Place lobby memang
+	-- sengaja menyetelnya false (di sana tidak ada karakter sama sekali), dan
+	-- itulah persis kenapa baris ini ada di sini: arena harus menyatakan
+	-- kebalikannya sendiri, bukan mengandalkan default.
+	Players.CharacterAutoLoads = true
+
 	local function watch(player: Player)
 		player.CharacterAdded:Connect(function()
 			MatchService.placeCharacter(player)
