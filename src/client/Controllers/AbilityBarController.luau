@@ -55,6 +55,7 @@ local Shared = ReplicatedStorage.Shared
 local Abilities = require(Shared.Modules.Abilities)
 local MoveRules = require(Shared.Modules.MoveRules)
 local Remotes = require(Shared.Remotes)
+local Device = require(script.Parent.Parent.Common.Device)
 local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local MatchStore = require(script.Parent.MatchStore)
@@ -67,7 +68,13 @@ local started = false
 -- Ukuran
 -- --------------------------------------------------------------------------
 
-local STACK_WIDTH = 700
+-- Lebar seluruh tumpukan. Di layar sentuh lebih sempit, dan itu bukan soal
+-- selera: 700 piksel di layar ponsel yang melaporkan 800 piksel menyisakan 50
+-- piksel di tiap tepi, dan tombol lompat bawaan Roblox duduk tepat di salah
+-- satunya. Kartu yang lebih sempit tetap jauh lebih lebar daripada jempol
+-- (140 piksel per kartu), jadi yang hilang cuma ruang kosong di dalam kartu,
+-- bukan sasaran yang bisa ditekan.
+local STACK_WIDTH = if Device.isTouchOnly() then 560 else 700
 local BOTTOM_MARGIN = 16
 
 local BARS_HEIGHT = 46
@@ -113,6 +120,41 @@ local KEYS: { [string]: string } = {
 	support = "F",
 }
 
+-- Dan tombol apa yang ditekan di layar sentuh. Daftar kedua, bukan satu daftar
+-- yang ditulis ulang: label "Klik kanan" di ponsel bukan sekadar kurang tepat,
+-- dia menyuruh pemain mencari sesuatu yang tidak ada di perangkatnya.
+--
+-- Di sentuh kartunya SENDIRI yang jadi tombolnya, jadi yang perlu diberitahu
+-- cuma caranya: ketuk, atau tahan untuk lemparan yang makin jauh.
+local TOUCH_KEYS: { [string]: string } = {
+	light = "Ketuk",
+	heavy = "Ketuk",
+	ranged = "Tahan",
+	support = "Ketuk",
+}
+
+local function keyLabel(slotName: string): string
+	if Device.isTouchOnly() then
+		return TOUCH_KEYS[slotName] or ""
+	end
+	return KEYS[slotName] or ""
+end
+
+-- Diisi `InputController` lewat `bindTouch`. TIDAK di-require dari sini:
+-- `InputController` sudah me-require file ini untuk membaca cooldown, dan
+-- me-require-nya balik akan membuat lingkaran yang gagal dimuat di runtime,
+-- bukan di waktu analisis.
+--
+-- Dibaca saat tombolnya DITEKAN, bukan saat dibuat, jadi urutan start() kedua
+-- controller tidak jadi syarat yang harus diingat orang.
+export type TouchHandlers = {
+	useSlot: (string) -> (),
+	pressRanged: () -> (),
+	releaseRanged: () -> (),
+}
+
+local touchHandlers: TouchHandlers? = nil
+
 -- Strip paling bawah. Tombolnya tidak ditangani di sini -- `StanceController`
 -- dan Roblox sendiri yang menanganinya -- jadi daftar ini murni penanda, dan
 -- satu-satunya yang dibaca dari tombolnya adalah apakah dia sedang ditekan.
@@ -138,6 +180,28 @@ local PILL_DEFS: { { key: string, text: string, codes: { Enum.KeyCode } } } = {
 	{ key = "Q", text = "Dash", codes = { Enum.KeyCode.Q } },
 	{ key = "Space", text = "Lompat", codes = { Enum.KeyCode.Space } },
 }
+
+-- Strip yang sama untuk pemain sentuh. Isinya bukan terjemahan satu per satu
+-- dari yang di atas, melainkan jawaban atas pertanyaan yang berbeda: pemain PC
+-- bertanya "tombol mana", pemain ponsel bertanya "bagian layar yang mana".
+--
+-- `codes` sengaja kosong. Sorotan pil dibaca dari `IsKeyDown`, dan di
+-- perangkat tanpa keyboard tidak ada yang pernah ditekan -- daftar kosong
+-- membuat sorotan itu mati dengan sendirinya, tanpa satu pun cabang if
+-- tambahan di loop tiap frame.
+local TOUCH_PILL_DEFS: { { key: string, text: string, codes: { Enum.KeyCode } } } = {
+	{ key = "Stik", text = "Gerak", codes = {} },
+	{ key = "Geser", text = "Bidik", codes = {} },
+	{ key = "Kartu", text = "Serang", codes = {} },
+	{ key = "Kanan", text = "Jongkok, dash, lompat", codes = {} },
+}
+
+local function pillDefs(): { { key: string, text: string, codes: { Enum.KeyCode } } }
+	if Device.isTouchOnly() then
+		return TOUCH_PILL_DEFS
+	end
+	return PILL_DEFS
+end
 
 type Slot = {
 	frame: Frame,
@@ -338,7 +402,7 @@ local function buildCards(parent: Instance)
 			"Key",
 			UDim2.fromScale(0, 0),
 			UDim2.fromScale(0, 1),
-			KEYS[slotName] or "",
+			keyLabel(slotName),
 			Enum.Font.GothamBold,
 			11,
 			tint
@@ -389,6 +453,63 @@ local function buildCards(parent: Instance)
 		local lip = block(cover, "Lip", UDim2.fromScale(0, 0), UDim2.new(1, 0, 0, 2), tint, 0.15, 0)
 		lip.ZIndex = 11
 
+		-- TOMBOLNYA ADALAH KARTUNYA.
+		--
+		-- Di layar sentuh tiap kartu mendapat satu TextButton tembus pandang
+		-- seukuran penuh kartunya. Bukan baris tombol baru di tempat lain:
+		-- kartunya sudah ada di layar, sudah menunjukkan nama kemampuannya dan
+		-- sisa cooldown-nya, dan satu-satunya yang kurang adalah bisa ditekan.
+		-- Menambah tombol kelima sampai kedelapan berarti dua tempat yang
+		-- mengatakan hal yang sama dan satu layar yang kehabisan ruang.
+		--
+		-- ZIndex 30 menaruhnya di atas tirai cooldown (10) dan angka timer
+		-- (20). Tekanan di kartu yang masih cooldown tetap sampai ke `send`,
+		-- dan `send` sendiri yang menolaknya -- sama persis dengan klik mouse
+		-- di PC, jadi tidak ada aturan kedua yang bisa menyimpang.
+		--
+		-- Di PC tombol ini TIDAK DIBUAT SAMA SEKALI. Kalau dibuat, dia akan
+		-- menelan klik yang jatuh di atas kartu: `processed` jadi true, dan
+		-- `InputController` sengaja mengabaikan input yang sudah dipakai UI.
+		-- Pemain PC akan menemukan satu pita selebar 700 piksel di bawah layar
+		-- yang menolak setiap serangan.
+		if Device.isTouchOnly() then
+			local tap = Instance.new("TextButton")
+			tap.Name = "Tap"
+			tap.Text = ""
+			tap.BackgroundTransparency = 1
+			tap.BorderSizePixel = 0
+			tap.AutoButtonColor = false
+			tap.Size = UDim2.fromScale(1, 1)
+			tap.ZIndex = 30
+			tap.Parent = frame
+
+			if slotName == "ranged" then
+				-- Lemparan: lamanya jari menempel ITULAH jauhnya lemparan,
+				-- jadi di sini yang dibaca tekan dan lepasnya, bukan
+				-- ketukannya. Jari yang tergelincir keluar dari kartu diurus
+				-- `InputController` lewat `InputEnded` global.
+				tap.MouseButton1Down:Connect(function()
+					local handlers = touchHandlers
+					if handlers ~= nil then
+						handlers.pressRanged()
+					end
+				end)
+				tap.MouseButton1Up:Connect(function()
+					local handlers = touchHandlers
+					if handlers ~= nil then
+						handlers.releaseRanged()
+					end
+				end)
+			else
+				tap.Activated:Connect(function()
+					local handlers = touchHandlers
+					if handlers ~= nil then
+						handlers.useSlot(slotName)
+					end
+				end)
+			end
+		end
+
 		slots[slotName] = {
 			frame = frame,
 			stroke = stroke,
@@ -423,7 +544,7 @@ local function buildPills(parent: Instance)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.Parent = row
 
-	for index, def in PILL_DEFS do
+	for index, def in pillDefs() do
 		local root = block(
 			row,
 			"Pill" .. def.key,
@@ -657,6 +778,12 @@ function AbilityBarController.start()
 	end)
 
 	RunService.RenderStepped:Connect(tick)
+end
+
+-- Dipanggil `InputController.start()`. Lihat `TouchHandlers` di atas untuk
+-- alasan kenapa arahnya begini dan bukan sebaliknya.
+function AbilityBarController.bindTouch(handlers: TouchHandlers)
+	touchHandlers = handlers
 end
 
 -- Dibaca InputController: tombol yang masih cooldown tidak dikirim ke server

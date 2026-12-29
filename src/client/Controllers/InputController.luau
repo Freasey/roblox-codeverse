@@ -30,6 +30,22 @@
 -- bidik adalah arah kamera, titik. Tidak ada lagi raycast dari posisi kursor,
 -- dan hilang bersamanya satu kelas kebingungan: pemain membidik satu musuh
 -- sementara karakternya menghadap ke arah lain.
+--
+-- Itu juga yang membuat layar sentuh ikut bisa membidik tanpa satu baris pun
+-- kode bidikan tambahan: di ponsel kamera diputar dengan menggeser layar, dan
+-- arah kamera adalah arah bidik.
+--
+-- LAYAR SENTUH
+--
+-- Semua di atas berbicara soal tombol mouse, dan sampai 29 Desember 2026 itu
+-- SATU-SATUNYA cara menyerang di game ini. Di ponsel keempat kemampuan tidak
+-- bisa dikeluarkan sama sekali: tidak ada MouseButton1, tidak ada klik kanan,
+-- tidak ada F. Pemain bisa masuk, berjalan, melihat musuh datang, dan tidak
+-- bisa berbuat apa-apa.
+--
+-- Jalur sentuhnya ada di bagian "Jalur sentuh" di bawah. Yang perlu diketahui
+-- lebih dulu: dia memanggil `send` yang sama, jadi tidak ada aturan kedua yang
+-- bisa menyimpang dari yang ini.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -42,6 +58,7 @@ local Abilities = require(Shared.Modules.Abilities)
 local Remotes = require(Shared.Remotes)
 
 local AudioPlayer = require(script.Parent.Parent.Common.AudioPlayer)
+local Device = require(script.Parent.Parent.Common.Device)
 local AbilityBarController = require(script.Parent.AbilityBarController)
 
 local InputController = {}
@@ -155,7 +172,20 @@ local function stepShoulderLock()
 	-- kali per match, di tengah wave. Sekarang pilihan dilakukan dengan tombol
 	-- 1, 2, 3, panelnya tidak menerima klik sama sekali, dan mouse tetap
 	-- bergerak persis seperti sebelum panel muncul.
-	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	-- Kunci kursor cuma kalau ada kursor untuk dikunci. Di ponsel baris ini
+	-- tidak melakukan apa-apa, dan membiarkannya berjalan di sana berarti
+	-- pembaca berikutnya harus menebak sendiri apakah ini salah satu sebab
+	-- layar sentuh berperilaku aneh.
+	if Device.hasMouse() then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	end
+
+	-- DUA BARIS DI BAWAH BERLAKU DI SEMUA PERANGKAT, DAN ITU DISENGAJA.
+	--
+	-- Badan menghadap ke arah kamera, bukan ke arah jalan. Di ponsel kamera
+	-- diputar dengan menggeser layar, jadi menggeser layar ITULAH membidik --
+	-- tanpa dua baris ini pemain sentuh tidak punya cara apa pun untuk
+	-- mengarahkan serangannya.
 	humanoid.AutoRotate = false
 	humanoid.CameraOffset = SHOULDER_OFFSET
 
@@ -187,11 +217,56 @@ local function stepShoulderLock()
 	root.AssemblyLinearVelocity = velocity
 end
 
+-- --------------------------------------------------------------------------
+-- Jalur sentuh
+-- --------------------------------------------------------------------------
+--
+-- Tombol sentuh TIDAK memanggil remote-nya sendiri. Dia memanggil fungsi di
+-- bawah ini, yang memanggil `send` yang sama dengan jalur mouse, jadi gerbang
+-- cooldown, arah bidik, dan bunyi ayunan tidak pernah bisa berbeda antara dua
+-- perangkat. Satu jalan ke server, dua cara menekannya.
+--
+-- Pembagian tombolnya memang TIDAK sama dengan PC, dan itu bukan kelalaian.
+-- Di PC satu tombol kiri melayani dua kemampuan: lepas cepat berarti ringan,
+-- tahan berarti berat. Menyalin itu ke layar sentuh berarti pemain harus
+-- menahan jarinya 0,22 detik di kartu yang sama untuk serangan berat, sambil
+-- jempol satunya menggeser layar untuk membidik, di atas kartu selebar jempol
+-- itu sendiri. Di sentuh tiap kartu punya tombolnya sendiri, dan ambang tahan
+-- tidak dipakai sama sekali.
+--
+-- Yang tetap butuh tahan cuma lemparan, karena lamanya tahan ITULAH jauhnya
+-- lemparan. Di sana tidak ada cara lain.
+
+-- Serangan ringan, berat, dan tombol F. Satu ketukan, satu serangan.
+function InputController.useSlot(slot: string)
+	if slot ~= "light" and slot ~= "heavy" and slot ~= "support" then
+		return
+	end
+	send(slot, 0)
+end
+
+function InputController.pressRanged()
+	rightPressedAt = os.clock()
+end
+
+function InputController.releaseRanged()
+	releaseRight(os.clock())
+end
+
 function InputController.start()
 	if started then
 		return
 	end
 	started = true
+
+	-- Kartu kemampuan di HUD bawah jadi tombol di layar sentuh, dan tombol itu
+	-- memanggil fungsi di atas. Dipasang dari sini, bukan di-require dari
+	-- sana: file itu tidak boleh tahu apa-apa soal file ini.
+	AbilityBarController.bindTouch({
+		useSlot = InputController.useSlot,
+		pressRanged = InputController.pressRanged,
+		releaseRanged = InputController.releaseRanged,
+	})
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		-- `processed` true berarti input sudah dipakai UI. Tanpa penjagaan
@@ -214,7 +289,19 @@ function InputController.start()
 		local now = os.clock()
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			releaseLeft(now)
-		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+		elseif
+			input.UserInputType == Enum.UserInputType.MouseButton2
+			-- Jari yang terangkat DI MANA PUN ikut melepaskan isian lemparan,
+			-- bukan cuma jari yang terangkat tepat di atas kartunya. Jari yang
+			-- tergelincir keluar dari kartu sambil menahan tidak pernah memicu
+			-- `MouseButton1Up` milik kartu itu, dan tanpa ini isiannya
+			-- menggantung: lemparan berikutnya berangkat dengan isian yang
+			-- dikumpulkan setengah menit sebelumnya.
+			--
+			-- Tidak menyentuh PC sama sekali: di sana tipe input ini tidak
+			-- pernah datang.
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
 			releaseRight(now)
 		end
 	end)

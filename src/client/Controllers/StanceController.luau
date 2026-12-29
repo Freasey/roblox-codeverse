@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Device = require(script.Parent.Parent.Common.Device)
 local MoveRules = require(ReplicatedStorage.Shared.Modules.MoveRules)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UiKit = require(script.Parent.Parent.Common.UiKit)
@@ -66,8 +67,30 @@ end
 -- Tombol layar sentuh. Dibuat hanya kalau perangkatnya memang menyentuh dan
 -- tidak punya keyboard: menampilkan tombol di PC akan menutupi arena tanpa
 -- guna, dan pemain PC sudah punya C dan Q.
+--
+-- TEMPATNYA DIHITUNG, BUKAN DIKIRA-KIRA.
+--
+-- Di layar ponsel ada tiga hal lain yang sudah memakai sudut kanan bawah, dan
+-- dua di antaranya bukan milik kita:
+--
+--   1. tombol lompat bawaan Roblox, menempel di pojok kanan bawah, kira-kira
+--      selebar dan setinggi 90 piksel;
+--   2. tumpukan HUD bawah (`AbilityBarController`) yang di layar sentuh
+--      kartunya SENDIRI jadi tombol serangan, setinggi 176 piksel dari batas
+--      bawahnya;
+--   3. stik gerak bawaan Roblox di pojok kiri bawah.
+--
+-- Dua tombol ini duduk DI ATAS semuanya: angka 246 dan 298 di bawah adalah
+-- tinggi tumpukan itu (176) ditambah jarak bawahnya (16) ditambah jarak aman,
+-- lalu tombolnya ditumpuk ke atas dari sana. Yang diambil cuma tepi kanan,
+-- setinggi dua tombol, di ruang yang memang kosong.
+local TOUCH_WIDTH = 88
+local TOUCH_HEIGHT = 44
+local DASH_BOTTOM = 246
+local CROUCH_BOTTOM = DASH_BOTTOM + TOUCH_HEIGHT + 8
+
 local function buildTouchButtons()
-	if not UserInputService.TouchEnabled or UserInputService.KeyboardEnabled then
+	if not Device.isTouchOnly() then
 		return
 	end
 
@@ -77,8 +100,8 @@ local function buildTouchButtons()
 	local crouch = UiKit.button(
 		gui,
 		"Crouch",
-		UDim2.new(1, -190, 1, -138),
-		UDim2.fromOffset(84, 44),
+		UDim2.new(1, -(TOUCH_WIDTH + 12), 1, -CROUCH_BOTTOM),
+		UDim2.fromOffset(TOUCH_WIDTH, TOUCH_HEIGHT),
 		"JONGKOK"
 	)
 	crouch.MouseButton1Click:Connect(function()
@@ -86,8 +109,13 @@ local function buildTouchButtons()
 		send(currentIntent(), true)
 	end)
 
-	local dash =
-		UiKit.button(gui, "Dash", UDim2.new(1, -190, 1, -86), UDim2.fromOffset(84, 44), "DASH")
+	local dash = UiKit.button(
+		gui,
+		"Dash",
+		UDim2.new(1, -(TOUCH_WIDTH + 12), 1, -DASH_BOTTOM),
+		UDim2.fromOffset(TOUCH_WIDTH, TOUCH_HEIGHT),
+		"DASH"
+	)
 	dash.MouseButton1Click:Connect(function()
 		Remotes.Events.MoveIntent:FireServer("dash")
 	end)

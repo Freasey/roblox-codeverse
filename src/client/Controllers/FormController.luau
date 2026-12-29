@@ -64,6 +64,7 @@ local Shared = ReplicatedStorage.Shared
 local Abilities = require(Shared.Modules.Abilities)
 local FormRules = require(Shared.Modules.FormRules)
 local Remotes = require(Shared.Remotes)
+local Device = require(script.Parent.Parent.Common.Device)
 local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local MatchStore = require(script.Parent.MatchStore)
@@ -227,6 +228,12 @@ local function cornerAccent(parent: Instance, name: string, x: number, y: number
 	vertical.Parent = parent
 end
 
+-- Dideklarasikan di depan karena dua hal yang jauh berjauhan di file ini
+-- memanggilnya: tombol sentuh yang dipasang di `buildCard` (di sini), dan
+-- penangan tombol angka di `start()` (di bawah). Isinya ditulis di bawah,
+-- bersama penjagaannya.
+local choose: (stat: string) -> ()
+
 local function buildCard(parent: Instance, stat: string, index: number): Card
 	local tint = TINTS[stat] or EDGE
 
@@ -280,7 +287,7 @@ local function buildCard(parent: Instance, stat: string, index: number): Card
 		"Badge",
 		UDim2.fromScale(0, 0),
 		UDim2.fromScale(1, 1),
-		tostring(index),
+		if Device.isTouchOnly() then "TAP" else tostring(index),
 		Enum.Font.GothamBold,
 		14,
 		tint
@@ -343,6 +350,36 @@ local function buildCard(parent: Instance, stat: string, index: number): Card
 		12,
 		DIM
 	)
+
+	-- KARTU INI BISA DIKETUK, DI LAYAR SENTUH SAJA.
+	--
+	-- Komentar di kepala file ini menjelaskan kenapa panelnya TIDAK menerima
+	-- klik: kursor harus tetap terkunci di tengah supaya pemain tidak
+	-- kehilangan bidikan lima kali per match. Alasan itu masih berlaku penuh,
+	-- dan cuma berlaku untuk perangkat yang PUNYA kursor.
+	--
+	-- Di ponsel tidak ada kursor untuk dikunci dan tidak ada angka 1, 2, 3
+	-- untuk ditekan. Tanpa tombol ini pemain sentuh menatap panel yang
+	-- menghitung mundur dan tidak punya satu pun cara untuk menjawabnya; yang
+	-- terjadi tiap kali adalah HP yang diambilkan server saat waktunya habis.
+	--
+	-- `choose` sendiri yang menolak pilihan yang tidak sah, sama persis dengan
+	-- jalur tombol angka. Tombol ini cuma cara lain menekan pintu yang sama.
+	if Device.isTouchOnly() then
+		local tap = Instance.new("TextButton")
+		tap.Name = "Tap"
+		tap.Text = ""
+		tap.BackgroundTransparency = 1
+		tap.BorderSizePixel = 0
+		tap.AutoButtonColor = false
+		tap.Size = UDim2.fromScale(1, 1)
+		tap.ZIndex = 30
+		tap.Parent = root
+
+		tap.Activated:Connect(function()
+			choose(stat)
+		end)
+	end
 
 	return {
 		root = root,
@@ -615,7 +652,7 @@ local NUMBER_KEYS: { Enum.KeyCode } = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum
 -- Penjagaannya ada di sini dan bukan di pemanggilnya: panel harus sedang
 -- terbuka, dan stat itu harus masih boleh dipilih menurut server. Penolakan
 -- yang tidak pernah terlihat pemain bukan penjagaan, cuma lalu lintas.
-local function choose(stat: string)
+function choose(stat: string)
 	local state = MatchStore.getFormState()
 	if state == nil or not state.pending then
 		return

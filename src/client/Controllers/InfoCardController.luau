@@ -29,6 +29,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Bosses = require(ReplicatedStorage.Shared.Modules.Bosses)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Device = require(script.Parent.Parent.Common.Device)
 local UiKit = require(script.Parent.Parent.Common.UiKit)
 
 local InfoCardController = {}
@@ -106,7 +107,7 @@ local function build()
 		"Close",
 		UDim2.fromOffset(20, 298),
 		UDim2.fromOffset(420, 28),
-		"Tutup  (E)"
+		if Device.isTouchOnly() then "TUTUP" else "Tutup  (E)"
 	)
 	close.Activated:Connect(hide)
 

@@ -2008,3 +2008,117 @@ Dua keadaan yang gampang terlewat dan ditangani: kematian yang terkirim dua
 kali tidak mengulang hitungannya dari sepuluh, dan karakter yang sudah mati
 sebelum `Died` sempat disambung tetap memunculkan layarnya lewat pemeriksaan
 `Health <= 0`.
+
+## 4.bc Versi ponsel benar-benar bisa dimainkan
+
+PERMINTAAN DAFFA: "aku mau versi mobile bisa dimainkan, cek seluruh logikanya
+pastikan mereka bisa diklik dengan mode mobile", dengan satu syarat yang
+ditegaskan di tengah pengerjaan: "jangan sampai karena perubahan untuk mobile,
+malah membuat versi desktop hancur".
+
+LATAR
+
+Roblox memberi pemain ponsel tiga hal secara cuma-cuma: stik gerak di kiri
+bawah, tombol lompat di kanan bawah, dan kamera yang berputar saat layar
+digeser. Itu saja. Setiap tombol lain adalah tanggung jawab game-nya sendiri.
+
+Arena ini mengikat seluruh serangannya ke perangkat yang tidak dimiliki
+ponsel. Serangan ringan dan berat ke `MouseButton1`, lemparan ke
+`MouseButton2`, tombol bantuan ke huruf F, dan pilihan peningkatan ke angka
+1, 2, 3. Panelnya bahkan SENGAJA tidak menerima klik (lihat kepala
+`FormController`), supaya kursor pemain PC tidak terlepas dari tengah layar
+lima kali per match.
+
+Akibatnya di ponsel: game terbuka, pemain berjalan, musuh datang, dan tidak
+satu pun serangan bisa dikeluarkan. Lalu panel peningkatan muncul, menghitung
+mundur dua puluh detik, dan tidak bisa dijawab, jadi server mengambilkan HP
+setiap kali. Bukan "kurang nyaman di ponsel": tidak bisa dimainkan.
+
+SYARAT YANG MENENTUKAN BENTUK PERBAIKANNYA
+
+`TouchEnabled` TIDAK berarti "bukan PC". Laptop Windows berlayar sentuh
+menyalakannya juga, dan pemainnya tetap punya mouse dan keyboard lengkap.
+Gerbang yang dipakai karena itu `Device.isTouchOnly()`: menyentuh DAN tidak
+punya keyboard. Perangkat yang punya dua-duanya tetap mendapat jalur PC apa
+adanya.
+
+YANG BERUBAH
+
+`src/clientcommon/Device.luau`, satu tempat yang menjawab "pemain ini pakai
+apa". Sebelumnya jawabannya ditulis ulang di tiap tempat yang membutuhkannya,
+dan cuma satu tempat yang benar-benar menanyakannya.
+
+Kartu kemampuan di HUD bawah JADI tombolnya. Tiap kartu mendapat satu
+TextButton tembus pandang seukuran penuh kartunya, hanya di perangkat sentuh.
+Bukan baris tombol baru di tempat lain: kartunya sudah ada di layar, sudah
+menunjukkan nama kemampuan dan sisa cooldown-nya, dan satu-satunya yang kurang
+adalah bisa ditekan.
+
+Tombol itu tidak memanggil remote sendiri. Dia memanggil
+`InputController.useSlot` dan `pressRanged`/`releaseRanged`, yang memanggil
+`send` yang sama dengan jalur mouse, jadi gerbang cooldown, arah bidik, dan
+bunyi ayunan tidak pernah bisa berbeda antara dua perangkat. Satu jalan ke
+server, dua cara menekannya.
+
+Pembagian tombolnya memang tidak sama dengan PC, dan itu disengaja. Di PC satu
+tombol kiri melayani dua kemampuan: lepas cepat berarti ringan, tahan berarti
+berat. Menyalin itu ke layar sentuh berarti menahan jari 0,22 detik di kartu
+selebar jempol sambil jempol satunya menggeser layar untuk membidik. Di sentuh
+tiap kartu punya tombolnya sendiri dan ambang tahan tidak dipakai. Yang tetap
+butuh tahan cuma lemparan, karena lamanya tahan ITULAH jauhnya lemparan.
+
+Jari yang terangkat di mana pun melepaskan isian lemparan, bukan cuma jari yang
+terangkat tepat di atas kartunya: jari yang tergelincir keluar tidak pernah
+memicu `MouseButton1Up` kartu itu, dan tanpa itu isiannya menggantung.
+
+Kartu peningkatan di `FormController` ikut bisa diketuk, di perangkat sentuh
+saja. Alasan panel itu menolak klik masih berlaku penuh, dan cuma berlaku untuk
+perangkat yang PUNYA kursor untuk dilepas. Lencana angkanya berganti jadi "TAP"
+di sana.
+
+Tombol JONGKOK dan DASH dipindahkan. Tempat lamanya bertumpuk dengan tombol
+lompat bawaan Roblox di pojok kanan bawah; sekarang keduanya duduk di tepi
+kanan DI ATAS tumpukan HUD, dan angka posisinya diturunkan dari tinggi tumpukan
+itu, bukan dikira-kira.
+
+Lebar tumpukan HUD jadi 560 di layar sentuh, dari 700. Di ponsel yang
+melaporkan 800 piksel, 700 menyisakan 50 piksel di tiap tepi dan tombol lompat
+bawaan duduk tepat di salah satunya. Tiap kartu masih 140 piksel, jauh lebih
+lebar daripada jempol.
+
+Label tombol ikut menyesuaikan. Kartu menyebut "Ketuk" dan "Tahan", bukan
+"Klik kanan" dan "F". Strip paling bawah menjawab pertanyaan yang berbeda:
+pemain PC bertanya "tombol mana", pemain ponsel bertanya "bagian layar yang
+mana", jadi isinya Stik, Geser, Kartu, Kanan.
+
+KENAPA DESKTOP TIDAK TERSENTUH
+
+Tiap perubahan di atas ada di balik `Device.isTouchOnly()`, yang di PC bernilai
+false, jadi tombol sentuhnya TIDAK DIBUAT sama sekali. Itu bukan sekadar
+kerapian: kalau dibuat, dia akan menelan klik yang jatuh di atas kartu
+(`processed` jadi true, dan `InputController` sengaja mengabaikan input yang
+sudah dipakai UI), dan pemain PC akan menemukan satu pita selebar 700 piksel di
+bawah layar yang menolak setiap serangan.
+
+Yang berubah di PC cuma satu baris, dan dia tidak mengubah perilaku apa pun:
+penguncian kursor ke tengah layar sekarang dijaga `Device.hasMouse()`.
+
+Satu hal yang TIDAK bisa diperiksa dari sini: tata letaknya di layar ponsel
+yang sebenarnya. Angka-angkanya diturunkan dari tinggi tumpukan dan ukuran
+tombol bawaan Roblox, bukan dari tangkapan layar perangkat nyata.
+
+YANG DIPERIKSA DAN TERNYATA SUDAH BENAR
+
+Seluruh place lobby: tiap tombolnya TextButton sungguhan, dan `MouseEnter` yang
+dipakai di sana cuma mengubah warna, tidak menyembunyikan informasi apa pun di
+balik hover. Angka 1 sampai 4 di menu utama cuma pintasan untuk tombol yang
+memang sudah ada di layar.
+
+Kartu info boss sudah punya tombol tutup sejak awal, justru untuk pemain
+sentuh; labelnya sekarang tidak lagi menyebut huruf E di sana.
+
+Panduan, layar hasil, dan layar tunggu respawn tidak butuh tombol apa pun:
+semuanya hilang sendiri atau mengikuti state dari server.
+
+Tidak ada satu pun ProximityPrompt atau ClickDetector di proyek ini, jadi tidak
+ada interaksi dunia yang perlu tombol khusus.
