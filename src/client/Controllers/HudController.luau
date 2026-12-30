@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Bosses = require(ReplicatedStorage.Shared.Modules.Bosses)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Device = require(script.Parent.Parent.Common.Device)
 local MatchStore = require(script.Parent.MatchStore)
 local UiKit = require(script.Parent.Parent.Common.UiKit)
 
@@ -37,6 +38,34 @@ local bossPanel: Frame? = nil
 local bossBar: UiKit.Bar? = nil
 local started = false
 
+-- Ikut mengecilkan panel di puncak layar bersama HUD bawah.
+--
+-- Di PC tidak ada yang berubah: `bindHudScale` menjawab 1 di sana, dan titik
+-- jangkar tengah-atas di bawah ini menghasilkan posisi yang sama persis
+-- dengan offset -170 yang dipakai sebelumnya -- angka itu memang setengah
+-- lebar panelnya.
+--
+-- Di ponsel mendatar panel setinggi 76 piksel memakan hampir seperlima layar,
+-- dan dia duduk tepat di jalur pandang pemain: nomor wave menimpa pesan chat,
+-- dan bar HP Core menimpa musuh yang baru datang.
+local function scaleToScreen(panel: Frame)
+	local topOffset = panel.Position.Y.Offset
+
+	panel.AnchorPoint = Vector2.new(0.5, 0)
+	panel.Position = UDim2.new(0.5, 0, 0, topOffset)
+
+	local scale = Instance.new("UIScale")
+	scale.Parent = panel
+
+	-- Jarak dari puncak layar ikut dikecilkan. Kalau tidak, panel boss yang
+	-- mengecil akan menggantung dengan celah kosong di antara dia dan panel
+	-- di atasnya, dan celah itu melebar makin kecil layarnya.
+	Device.bindHudScale(function(value: number)
+		scale.Scale = value
+		panel.Position = UDim2.new(0.5, 0, 0, math.round(topOffset * value))
+	end)
+end
+
 local function build()
 	if gui ~= nil then
 		return
@@ -45,6 +74,7 @@ local function build()
 	local screen = UiKit.screenGui("CodeVerseHud", 10)
 
 	local panel = UiKit.panel(screen, "Top", UDim2.new(0.5, -170, 0, 12), UDim2.fromOffset(340, 76))
+	scaleToScreen(panel)
 
 	local wave = UiKit.label(panel, "Wave", UDim2.fromOffset(14, 6), UDim2.fromOffset(190, 20), "")
 	wave.Font = Enum.Font.GothamBold
@@ -60,6 +90,7 @@ local function build()
 	-- ada boss hidup (M4).
 	local boss = UiKit.panel(screen, "Boss", UDim2.new(0.5, -200, 0, 96), UDim2.fromOffset(400, 44))
 	boss.Visible = false
+	scaleToScreen(boss)
 	local bossName =
 		UiKit.label(boss, "Name", UDim2.fromOffset(12, 4), UDim2.fromOffset(376, 16), "")
 	bossName.TextSize = 14

@@ -119,6 +119,28 @@ local function buildTouchButtons()
 	dash.MouseButton1Click:Connect(function()
 		Remotes.Events.MoveIntent:FireServer("dash")
 	end)
+
+	-- Angka-angka di atas ditulis untuk layar 1000 x 540. Di layar yang lebih
+	-- pendek, 246 piksel dari bawah bukan lagi "di atas tumpukan HUD" melainkan
+	-- lebih dari separuh tinggi layar: dua tombol ini melayang di tengah, jauh
+	-- dari jempol yang memegang tepi bawah.
+	--
+	-- Keduanya diletakkan ulang, bukan dibungkus `UIScale` seperti tumpukan
+	-- HUD. Jarak dari tepi bawah di sini BUKAN bagian dari tombolnya, dia
+	-- jarak aman terhadap tombol lompat bawaan Roblox, dan `UIScale` akan
+	-- mengecilkan tombolnya sambil menarik keduanya turun ke atas tombol
+	-- lompat itu -- persis kesalahan yang mau dihindari.
+	Device.bindHudScale(function(scale: number)
+		local width = math.round(TOUCH_WIDTH * scale)
+		local height = math.round(TOUCH_HEIGHT * scale)
+		local dashBottom = math.round(DASH_BOTTOM * scale)
+		local crouchBottom = dashBottom + height + 8
+
+		dash.Size = UDim2.fromOffset(width, height)
+		dash.Position = UDim2.new(1, -(width + 12), 1, -dashBottom)
+		crouch.Size = UDim2.fromOffset(width, height)
+		crouch.Position = UDim2.new(1, -(width + 12), 1, -crouchBottom)
+	end)
 end
 
 function StanceController.start()

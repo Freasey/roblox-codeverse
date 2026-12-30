@@ -68,13 +68,15 @@ local started = false
 -- Ukuran
 -- --------------------------------------------------------------------------
 
--- Lebar seluruh tumpukan. Di layar sentuh lebih sempit, dan itu bukan soal
--- selera: 700 piksel di layar ponsel yang melaporkan 800 piksel menyisakan 50
--- piksel di tiap tepi, dan tombol lompat bawaan Roblox duduk tepat di salah
--- satunya. Kartu yang lebih sempit tetap jauh lebih lebar daripada jempol
--- (140 piksel per kartu), jadi yang hilang cuma ruang kosong di dalam kartu,
--- bukan sasaran yang bisa ditekan.
-local STACK_WIDTH = if Device.isTouchOnly() then 560 else 700
+-- Lebar seluruh tumpukan. Satu angka untuk semua perangkat: yang membuatnya
+-- muat di ponsel bukan angka kedua yang lebih kecil, melainkan `UIScale` di
+-- bawah, yang mengecilkan tumpukan ini beserta seluruh isinya sekaligus.
+--
+-- Sempat ada angka kedua (560 untuk sentuh), dan itu keliru arah: dia
+-- mempersempit kartu tanpa memendekkan tumpukannya, padahal yang langka di
+-- ponsel yang dipegang mendatar adalah TINGGI, bukan lebar. Hasilnya kartu
+-- yang namanya terpotong di layar yang tetap sesak.
+local STACK_WIDTH = 700
 local BOTTOM_MARGIN = 16
 
 local BARS_HEIGHT = 46
@@ -82,10 +84,21 @@ local CARD_HEIGHT = 84
 local PILLS_HEIGHT = 26
 local ROW_GAP = 10
 
+-- Strip pil tidak dipasang di layar sentuh, dan ini membuang baris, bukan
+-- sekadar mengecilkannya.
+--
+-- Isinya memang betul, tapi di ponsel semuanya sudah dikatakan di tempat lain:
+-- tiap kartu sudah menuliskan "Ketuk" atau "Tahan" di badannya sendiri, tombol
+-- JONGKOK dan DASH sudah bertuliskan namanya, dan stik gerak dengan geser
+-- untuk melihat adalah dua hal yang dibawa Roblox sendiri ke setiap game
+-- ponsel. Satu-satunya yang dibayar strip ini adalah 36 piksel tinggi di layar
+-- yang tingginya cuma 440.
+local SHOW_PILLS = not Device.isTouchOnly()
+
 local BARS_TOP = 0
 local CARDS_TOP = BARS_TOP + BARS_HEIGHT + ROW_GAP
 local PILLS_TOP = CARDS_TOP + CARD_HEIGHT + ROW_GAP
-local STACK_HEIGHT = PILLS_TOP + PILLS_HEIGHT
+local STACK_HEIGHT = if SHOW_PILLS then PILLS_TOP + PILLS_HEIGHT else CARDS_TOP + CARD_HEIGHT
 
 local CARD_GAP = 12
 local CARD_WIDTH = (STACK_WIDTH - CARD_GAP * 3) // 4
@@ -524,6 +537,10 @@ local function buildCards(parent: Instance)
 end
 
 local function buildPills(parent: Instance)
+	if not SHOW_PILLS then
+		return
+	end
+
 	-- Lebar tiap pil TIDAK dihitung tangan. Panjang kata "Jongkok" dan
 	-- "WASD" berbeda di tiap font dan tiap ukuran layar, dan lebar yang
 	-- ditulis sebagai angka akan memotong salah satunya suatu hari. Dua
@@ -637,6 +654,22 @@ local function build()
 	stack.Size = UDim2.fromOffset(STACK_WIDTH, STACK_HEIGHT)
 	stack.BackgroundTransparency = 1
 	stack.Parent = screen
+
+	-- Satu `UIScale` untuk seluruh tumpukan, bukan angka yang dikecilkan satu
+	-- per satu di tiap baris di atas. Dia mengecilkan bingkai ini beserta
+	-- semua keturunannya sekaligus: ukuran, jarak, ukuran huruf, dan -- yang
+	-- paling penting -- tombol tembus pandang di tiap kartu, yang tetap persis
+	-- sebesar kartu yang terlihat. Angka yang dikecilkan sendiri-sendiri akan
+	-- membuat salah satunya tertinggal suatu hari, dan yang tertinggal itu
+	-- jadi tombol yang meleset dari gambarnya.
+	--
+	-- Titik jangkarnya di tengah bawah, jadi tumpukan yang mengecil tetap
+	-- menempel di tepi bawah layar, tidak melayang ke tengah.
+	local scale = Instance.new("UIScale")
+	scale.Parent = stack
+	Device.bindHudScale(function(value: number)
+		scale.Scale = value
+	end)
 
 	buildBars(stack)
 	buildCards(stack)

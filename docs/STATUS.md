@@ -2122,3 +2122,54 @@ semuanya hilang sendiri atau mengikuti state dari server.
 
 Tidak ada satu pun ProximityPrompt atau ClickDetector di proyek ini, jadi tidak
 ada interaksi dunia yang perlu tombol khusus.
+
+4.bd HUD PONSEL DIKECILKAN MENGIKUTI UKURAN LAYAR (2026-12-30)
+
+Tangkapan layar dari ponsel sungguhan menjawab satu-satunya hal yang tidak bisa
+diperiksa di 4.bc: tombolnya memang bisa ditekan, tapi HUD-nya menelan layar.
+
+Angkanya. Ponsel itu melaporkan kira-kira 950 x 440. Tumpukan HUD bawah
+setinggi 176 piksel berarti 40 persen tinggi layar, karakter pemain tertutup
+olehnya, dan tombol JONGKOK serta DASH yang ditaruh 246 piksel dari tepi bawah
+melayang di atas separuh tinggi layar, jauh dari jempol.
+
+Sebabnya bukan satu angka yang salah, melainkan satuannya: seluruh tata letak
+ditulis sebagai piksel tetap, dan piksel tetap baru terasa salah di ponsel.
+Layar PC yang paling kecil pun masih 1366 x 768. Angka yang mengambil
+seperempat layar PC mengambil setengah layar ponsel.
+
+Jadi yang ditambahkan adalah satu skala, bukan tabel angka kedua:
+`Device.hudScale()` membandingkan layar sekarang dengan layar acuan 1000 x 540,
+mengambil sisi yang paling mepet, dan membatasinya di 0.55 supaya tombol tidak
+pernah mengecil di bawah ukuran jempol. `Device.bindHudScale()` memanggil ulang
+pemakainya saat ponsel diputar.
+
+Pemakainya tiga: tumpukan HUD bawah dan dua panel di puncak layar memakai
+`UIScale`, yang mengecilkan bingkainya beserta seluruh isinya sekaligus --
+termasuk tombol tembus pandang di tiap kartu, yang karena itu tidak pernah bisa
+meleset dari gambarnya. Tombol JONGKOK dan DASH diletakkan ulang dengan angka,
+bukan dengan `UIScale`, karena jarak 246 piksel di sana bukan bagian dari
+tombolnya melainkan jarak aman terhadap tombol lompat bawaan Roblox:
+mengecilkannya dengan `UIScale` justru akan menarik keduanya turun ke atas
+tombol lompat itu.
+
+Dua hal lain ikut berubah di layar sentuh. Lebar tumpukan dikembalikan ke 700
+seperti PC -- angka 560 dari 4.bc mempersempit kartu tanpa memendekkan
+tumpukannya, dan nama "Lempar Fork" jadi terpotong di layar yang tetap sesak.
+Dan strip pil di baris paling bawah tidak dipasang sama sekali: isinya sudah
+dikatakan di tempat lain (tiap kartu menuliskan "Ketuk" atau "Tahan" di
+badannya, tombol JONGKOK dan DASH bertuliskan namanya), sementara harganya 36
+piksel tinggi di layar yang tingginya cuma 440.
+
+KENAPA DESKTOP TIDAK TERSENTUH, LAGI
+
+`hudScale()` menjawab 1 di perangkat yang punya keyboard, apa pun ukuran
+jendelanya. Bukan karena jendela PC tidak pernah sempit, tapi karena tata letak
+PC sudah dipakai dan dibiasakan; mengecilkannya atas nama ponsel berarti
+memperbaiki layar yang tidak pernah dikeluhkan sambil merusak yang sudah benar.
+Titik jangkar tengah-atas yang menggantikan offset -170 dan -200 di
+`HudController` menghasilkan posisi yang sama persis pada skala 1 -- angka itu
+memang setengah lebar panelnya.
+
+Hasil skala di ponsel tangkapan layar tadi: 0.81. Tumpukan bawah turun dari 40
+persen tinggi layar menjadi sekitar 22 persen.
